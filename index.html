@@ -43,7 +43,10 @@ progress{flex:1;height:.8rem;accent-color:var(--acc)}#clock{font-variant-numeric
 <section><h2>Twoje dane</h2>
 <p>Zapisują się tylko w tej przeglądarce. Po treningu pobierz kopię.</p>
 <div class="row"><label>Import CSV z Hevy <input type="file" id="file" accept=".csv"></label></div>
-<div class="row"><button id="exp" hidden>Pobierz workout_data.csv</button></div></section>
+<div class="row"><button id="up" class="main">Wgraj na Dysk</button><button id="exp" hidden>Pobierz workout_data.csv</button></div>
+<details><summary>Ustawienia Dysku</summary>
+<div class="row"><input type="text" id="url" placeholder="Adres aplikacji (…/exec)"></div>
+<div class="row"><input type="text" id="key" placeholder="Hasło"></div></details></section>
 </main>
 <script>
 const PLAN={A:['Podciąganie z obciążeniem','Wznosy bokiem (hantle)','Wiosłowanie iso-lateral (maszyna)','Przysiad w wykroku z hantlami','Windmill'],
@@ -178,9 +181,20 @@ $('file').onchange=async e=>{const file=e.target.files[0];if(!file)return;
  const key=r=>[r[1],r[4],r[7]].join('|'),have=new Set(S.rows.map(key));let n=0;
  for(const d of data){const r=COLS.map(c=>d[head.indexOf(c)]??'');if(!have.has(key(r))){S.rows.push(r);n++}}
  $('msg').textContent='Zaimportowano '+n+' serii.';save();render();if(!$('hist').hidden)history();if(!$('rec').hidden)records()};
+const toCsv=()=>{const q=v=>'"'+String(v).replace(/"/g,'""')+'"';
+ return [COLS,...[...S.rows].sort((a,b)=>when(b[1])-when(a[1]))].map(r=>r.map(q).join(',')).join('\n')};
+for(const [id,k] of [['url','url'],['key','key']]){$(id).value=S[k]||'';$(id).onchange=()=>{S[k]=$(id).value.trim();save()}}
+$('up').onclick=async()=>{const say=t=>{$('msg').textContent=t;$('up').textContent=t==='OK'?'Wgrano':'Wgraj na Dysk'};
+ if(!S.url||!S.key){$('msg').textContent='Uzupełnij adres i hasło w „Ustawieniach Dysku”.';return}
+ if(!S.rows.length){$('msg').textContent='Brak treningów do wgrania.';return}
+ $('up').disabled=true;$('up').textContent='Wgrywam…';
+ try{const r=await fetch(S.url,{method:'POST',body:JSON.stringify({klucz:S.key,csv:toCsv()})});const t=(await r.text()).trim();
+  say(t==='OK'?'OK':t.slice(0,200));if(t==='OK')$('msg').textContent='Plik na Dysku zaktualizowany.'}
+ catch(e){say('Nie udało się wgrać. Sprawdź internet i adres.')}
+ $('up').disabled=false};
 $('exp').hidden=false;
 $('exp').onclick=()=>{const q=v=>'"'+String(v).replace(/"/g,'""')+'"';
- const csv=[COLS,...[...S.rows].sort((a,b)=>when(b[1])-when(a[1]))].map(r=>r.map(q).join(',')).join('\n');
+ const csv=toCsv();
  const link=el('a');link.href=URL.createObjectURL(new Blob([csv],{type:'text/csv'}));link.download='workout_data.csv';document.body.append(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(link.href),1000)};
 if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
 $('notif').onclick=async()=>{let p='';try{p=await Notification.requestPermission()}catch(e){}
