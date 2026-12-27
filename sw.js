@@ -49,3 +49,12 @@ self.addEventListener('fetch', event => {
     })
   );
 });
+
+// stuknięcie w powiadomienie wraca do dziennika
+self.addEventListener('notificationclick', event => {
+  event.notification.close();
+  event.waitUntil(self.clients.matchAll({type:'window', includeUncontrolled:true}).then(list => {
+    const own = list.find(c => c.url.startsWith(self.registration.scope));
+    return own ? own.focus() : self.clients.openWindow('./');
+  }));
+});
