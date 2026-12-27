@@ -154,7 +154,7 @@ let audio,tones=[];
 function hush(){tones.forEach(o=>{try{o.stop()}catch(e){}});tones=[]}
 // sygnał planowany z góry w zegarze audio, więc nie zależy od spowolnionych timerów w tle
 function beep(sec){hush();try{audio=audio||new AudioContext();audio.resume();
- for(const d of [0,.3,.6]){const o=audio.createOscillator(),t=audio.currentTime+sec+d;o.frequency.value=880;o.connect(audio.destination);o.start(t);o.stop(t+.18);tones.push(o)}}catch(e){}}
+ for(const d of [0]){const o=audio.createOscillator(),t=audio.currentTime+sec+d;o.frequency.value=880;o.connect(audio.destination);o.start(t);o.stop(t+.5);tones.push(o)}}catch(e){}}
 const rest=sec=>{end=S.end=Date.now()+sec*1000;save();beep(sec)};
 async function alarm(){try{navigator.vibrate?.([300,150,300])}catch(e){}
  try{if(Notification.permission==='granted'){const r=await navigator.serviceWorker.ready;r.showNotification('Koniec przerwy',{body:'Czas na następną serię',tag:'przerwa',renotify:true,vibrate:[300,150,300]})}}catch(e){}}
