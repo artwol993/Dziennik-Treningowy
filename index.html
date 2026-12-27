@@ -8,7 +8,7 @@
 <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A//www.w3.org/2000/svg%27%20viewBox%3D%270%200%20192%20192%27%3E%3Crect%20width%3D%27192%27%20height%3D%27192%27%20rx%3D%2736%27%20fill%3D%27%230b6e69%27/%3E%3Cg%20fill%3D%27%23ffffff%27%3E%3Crect%20x%3D%2724%27%20y%3D%2764%27%20width%3D%2718%27%20height%3D%2764%27%20rx%3D%276%27/%3E%3Crect%20x%3D%2746%27%20y%3D%2750%27%20width%3D%2722%27%20height%3D%2792%27%20rx%3D%277%27/%3E%3Crect%20x%3D%2768%27%20y%3D%2787%27%20width%3D%2756%27%20height%3D%2718%27%20rx%3D%274%27/%3E%3Crect%20x%3D%27124%27%20y%3D%2750%27%20width%3D%2722%27%20height%3D%2792%27%20rx%3D%277%27/%3E%3Crect%20x%3D%27150%27%20y%3D%2764%27%20width%3D%2718%27%20height%3D%2764%27%20rx%3D%276%27/%3E%3C/g%3E%3C/svg%3E">
 <link rel="apple-touch-icon" href="icon-192.png">
 <title>Dziennik treningowy</title>
-<meta name="claude:search" content="Dziennik treningu siłowego w przeglądarce. Zapisuje serie z ciężarem i powtórzeniami dla treningów A, B i C, pokazuje poprzednie wyniki, ma licznik przerwy, wykresy progresu oraz import i eksport CSV.">
+<meta name="claude:search" content="Dziennik treningu siłowego w przeglądarce. Zapisuje serie z ciężarem i powtórzeniami dla treningów A, B, C, D i Dodatkowego, pokazuje poprzednie wyniki, ma licznik przerwy, wykresy progresu oraz import i eksport CSV.">
 <style>
 :root{
   color-scheme:light;
@@ -93,14 +93,14 @@ h1::before{content:"";display:inline-block;width:.45rem;height:1.3rem;border-rad
 h2{font-size:1.05rem;margin:0;line-height:1.3}
 button,input,select,textarea{font:inherit;color:inherit;border:1px solid var(--line);border-radius:9px;background:var(--card);padding:.6rem .85rem;transition:background .15s,border-color .15s,transform .08s}
 button:active{transform:scale(.98)}
-button[aria-pressed=true],.main{background:var(--acc);color:var(--on);border-color:var(--acc);font-weight:600}
 button.soft{background:var(--acc-soft);color:var(--acc-ink);border-color:transparent;font-weight:500}
+button[aria-pressed=true],button.soft[aria-pressed=true],.main{background:var(--acc);color:var(--on);border-color:var(--acc);font-weight:600}
 button.danger{color:#b42318;border-color:rgba(180,35,24,.3)}
 .row{display:flex;gap:.55rem;align-items:center;flex-wrap:wrap;margin:.7rem 0}
 .nav{background:var(--card);padding:.35rem;border-radius:12px;border:1px solid var(--line);box-shadow:var(--shadow);gap:.3rem;margin-bottom:1.1rem}
 .nav button{flex:1;border-color:transparent;padding:.55rem .4rem;font-size:.92rem;text-align:center}
-.tabs{gap:.5rem;margin-bottom:1rem}
-.tabs button{flex:1;font-weight:600;padding:.65rem}
+.tabs{gap:.45rem;margin-bottom:1rem}
+.tabs button{flex:1 1 auto;font-weight:600;padding:.58rem .65rem;font-size:.92rem;white-space:nowrap}
 section{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:1.05rem 1.05rem .9rem;margin:1rem 0;box-shadow:var(--shadow)}
 #set{margin-top:.5rem}
 .prev-box{background:var(--prev-bg);border-left:4px solid var(--prev-border);border-radius:8px;padding:.55rem .8rem;margin:.65rem 0 .85rem;font-size:.92rem;color:var(--ink)}
@@ -190,9 +190,14 @@ summary{cursor:pointer;font-weight:600;padding:.15rem 0}
 </main>
 <div id="restbar" hidden><span id="timer">0:00</span><button id="minus">−15 s</button><button id="plus">+15 s</button><button id="stop" class="main">Pomiń przerwę</button></div>
 <script>
-const PLAN={A:['Podciąganie z obciążeniem','Wznosy bokiem (hantle)','Wiosłowanie iso-lateral (maszyna)','Przysiad w wykroku z hantlami','Windmill'],
-B:['Cuban Rotation','Single Arm Lat Pulldown','Wyciskanie leżąc (sztanga)','Arnold Press (Dumbbell)','Martwy ciąg (trap bar)','Kettlebell Pull Through','Otwieranie klatki'],
-C:['Kettlebell Swing','Romanian Deadlift (Dumbbell)','Wyciskanie na ławce skośnej (hantle)','Pull Up','Odwrotne rozpiętki na ławce (hantle)']};
+const PLAN={
+ A:['Podciąganie z obciążeniem','Wznosy bokiem (hantle)','Wiosłowanie iso-lateral (maszyna)','Przysiad w wykroku z hantlami','Windmill'],
+ B:['Cuban Rotation','Single Arm Lat Pulldown','Wyciskanie leżąc (sztanga)','Arnold Press (Dumbbell)','Martwy ciąg (trap bar)','Kettlebell Pull Through','Otwieranie klatki'],
+ C:['Kettlebell Swing','Romanian Deadlift (Dumbbell)','Wyciskanie na ławce skośnej (hantle)','Pull Up','Odwrotne rozpiętki na ławce (hantle)'],
+ D:[],
+ Dodatkowy:[]
+};
+const TAB_LABEL=k=>k==='Dodatkowy'?'Dodatkowy trening':'Trening '+k;
 const COLS=['title','start_time','end_time','description','exercise_title','superset_id','exercise_notes','set_index','set_type','weight_kg','reps','distance_km','duration_seconds','rpe'];
 const M=['sty','lut','mar','kwi','maj','cze','lip','sie','wrz','paź','lis','gru'];
 const TYPES=[['normal','Robocza'],['warmup','Rozgrzewkowa'],['dropset','Dropset'],['failure','Do upadku']];
@@ -201,6 +206,9 @@ const $=id=>document.getElementById(id);
 let S={plan:PLAN,target:{},rest:{},notes:{},rows:[],cur:{},tab:'A',lastBackup:''};
 try{S=Object.assign(S,JSON.parse(localStorage.getItem('dz')))}catch(e){}
 S.notes=S.notes||{};
+S.plan=S.plan||{};
+for(const [k,v] of Object.entries(PLAN))if(!Array.isArray(S.plan[k]))S.plan[k]=v.slice();
+if(!S.plan[S.tab])S.tab='A';
 const save=()=>{try{localStorage.setItem('dz',JSON.stringify(S))}catch(e){$('msg').textContent='Przeglądarka nie zapisała danych. Pobierz kopię CSV.'}};
 const el=(t,text,cls)=>{const e=document.createElement(t);if(text)e.textContent=text;if(cls)e.className=cls;return e};
 const fmt=d=>`${d.getDate()} ${M[d.getMonth()]} ${d.getFullYear()}, ${String(d.getHours()).padStart(2,'0')}:${String(d.getMinutes()).padStart(2,'0')}`;
@@ -242,11 +250,19 @@ function updateBackupInfo(){
  $('backupInfo').textContent='Zapisują się tylko w tej przeglądarce.'+(S.lastBackup?' Ostatni backup na Dysk: '+S.lastBackup+'.':' Po treningu pobierz kopię.');
 }
 function render(){
- $('tabs').replaceChildren(...Object.keys(S.plan).map(k=>{const b=el('button','Trening '+k);b.setAttribute('aria-pressed',k===S.tab);b.onclick=()=>{S.tab=k;save();render()};return b}));
+ $('tabs').replaceChildren(...Object.keys(S.plan).map(k=>{const b=el('button',TAB_LABEL(k));b.setAttribute('aria-pressed',k===S.tab);b.onclick=()=>{S.tab=k;save();render()};return b}));
  const cur=S.cur[S.tab]=S.cur[S.tab]||{start:0,sets:{},note:''};
  $('wNote').value=cur.note||'';
  $('wNote').oninput=()=>{cur.note=$('wNote').value;save()};
- $('list').replaceChildren(...S.plan[S.tab].map(name=>{
+ const listEx=S.plan[S.tab]||[];
+ if(!listEx.length){
+  const empty=el('section');
+  empty.append(el('h2',TAB_LABEL(S.tab)),el('p','Ten plan jest jeszcze pusty. Dodaj ćwiczenia poniżej, żeby zacząć.'));
+  $('list').replaceChildren(empty);
+  progress();
+  return;
+ }
+ $('list').replaceChildren(...listEx.map(name=>{
   const sec=el('section'),row=el('div','','row'),done=cur.sets[name]||[];
   const lastData=lastEntries(name);
   const prev=lastData.sets;
@@ -367,7 +383,6 @@ function buildLineChart(points,metric){
  const lo=Math.max(0,minV-span*0.12),hi=maxV+span*0.12;
  const yOf=v=>padT+(H-padT-padB)*(1-(v-lo)/(hi-lo||1));
  const xOf=i=>points.length===1?(padL+W-padR)/2:padL+(W-padL-padR)*(i/(points.length-1));
- // grid lines
  for(let i=0;i<=2;i++){
   const y=padT+(H-padT-padB)*(i/2);
   const ln=document.createElementNS(ns,'line');
@@ -381,19 +396,16 @@ function buildLineChart(points,metric){
   tx.textContent=Math.round(val*10)/10;
   svg.appendChild(tx);
  }
- // area
  const dLine=points.map((p,i)=>`${i===0?'M':'L'}${xOf(i).toFixed(1)},${yOf(vals[i]).toFixed(1)}`).join(' ');
  const area=document.createElementNS(ns,'path');
  area.setAttribute('d',`${dLine} L${xOf(points.length-1).toFixed(1)},${H-padB} L${xOf(0).toFixed(1)},${H-padB} Z`);
  area.setAttribute('fill','var(--acc-soft)');area.setAttribute('opacity','0.75');
  svg.appendChild(area);
- // line
  const path=document.createElementNS(ns,'path');
  path.setAttribute('d',dLine);path.setAttribute('fill','none');
  path.setAttribute('stroke','var(--acc)');path.setAttribute('stroke-width','2.5');
  path.setAttribute('stroke-linejoin','round');path.setAttribute('stroke-linecap','round');
  svg.appendChild(path);
- // points
  points.forEach((p,i)=>{
   const c=document.createElementNS(ns,'circle');
   c.setAttribute('cx',xOf(i));c.setAttribute('cy',yOf(vals[i]));c.setAttribute('r',i===points.length-1?4.5:3.2);
@@ -403,7 +415,6 @@ function buildLineChart(points,metric){
   c.appendChild(title);
   svg.appendChild(c);
  });
- // x labels
  const first=document.createElementNS(ns,'text');
  first.setAttribute('x',xOf(0));first.setAttribute('y',H-8);first.setAttribute('font-size','10');first.setAttribute('fill','var(--mut)');
  first.setAttribute('text-anchor',points.length===1?'middle':'start');first.textContent=points[0].date;
@@ -432,8 +443,6 @@ function records(){
 
  const parts=[];
  parts.push(el('h1','Serie robocze (30 dni)'),...muscleList(recent));
-
- // Wykres progresu dla wybranego ćwiczenia
  parts.push(el('h1','Wykres progresu'));
  if(allNames.length){
   const card=el('div','','chart-card');
@@ -464,7 +473,6 @@ function records(){
   parts.push(el('p','Brak danych do wykresów. Zakończ trening lub zaimportuj CSV.'));
  }
 
- // Lista rekordów z filtrem grupy i wyszukiwarką
  parts.push(el('h1','Rekordy (kliknij, aby pokazać wykres)'));
  const fb=el('div','','filter-bar');
  const fr=el('div','','row');fr.style.marginTop='0';
@@ -523,7 +531,7 @@ function summary(tab,start,sets,wNote){
   card.append(t,p);
   lines.push(card)}
  const hero=el('div','','sum-hero');
- hero.append(el('h1','Trening '+tab+' ukończony'),el('p','Czas: '+dur(Date.now()-start)+' · Objętość robocza: '+Math.round(vol)+' kg · Serie: '+n+' · Powt.: '+reps));
+ hero.append(el('h1',TAB_LABEL(tab)+' ukończony'),el('p','Czas: '+dur(Date.now()-start)+' · Objętość robocza: '+Math.round(vol)+' kg · Serie: '+n+' · Powt.: '+reps));
  if(top)hero.append(el('p','Najbardziej zaangażowana partia: '+top[0]+' ('+top[1]+' serii)'));
  if(wNote)hero.append(el('p','Notatka: '+wNote));
  const acts=el('div','','row');
@@ -555,7 +563,6 @@ function editor(sec,name){
 function renderHistContent(container){
  const q=hQuery.trim().toLowerCase();
  if(hSort==='maxKg'||hSort==='maxReps'){
-  // widok najlepszych serii posortowany od najlepszego wyniku (max waga / max powt.)
   const filtered=S.rows.filter(r=>{
    if((r[8]||'normal')==='warmup')return false;
    if(q&&!r[4].toLowerCase().includes(q))return false;
@@ -581,7 +588,6 @@ function renderHistContent(container){
   container.replaceChildren(...items);
   return;
  }
- // standardowy widok historii wg treningów (z filtrowaniem po nazwie ćwiczenia i grupie)
  const g=new Map();
  for(const r of S.rows){
   if(q&&!r[4].toLowerCase().includes(q))continue;
@@ -673,7 +679,7 @@ $('finish').onclick=()=>{
  const cur=S.cur[S.tab],t=fmt(new Date(cur.start||Date.now())),wNote=(cur.note||'').trim();let n=0;
  for(const [name,sets] of Object.entries(cur.sets)){
   const exNote=(S.notes[name]||'').trim();
-  sets.forEach((s,i)=>{S.rows.push(['Trening '+S.tab,t,fmt(new Date()),wNote,name,'',exNote,i,s[2]||'normal',s[0],s[1],'','','']);n++});
+  sets.forEach((s,i)=>{S.rows.push([TAB_LABEL(S.tab),t,fmt(new Date()),wNote,name,'',exNote,i,s[2]||'normal',s[0],s[1],'','','']);n++});
  }
  if(!n){$('msg').textContent='Najpierw dodaj przynajmniej jedną serię.';return}
  const added=S.rows.splice(S.rows.length-n,n);summary(S.tab,cur.start||Date.now(),cur.sets,wNote);S.rows.push(...added);
