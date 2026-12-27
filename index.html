@@ -162,7 +162,7 @@ summary{cursor:pointer;font-weight:600;padding:.15rem 0}
 .divider{height:1px;background:var(--line);margin:.8rem 0}
 .pause-row{background:var(--bg);border-radius:9px;padding:.4rem .65rem;margin:.75rem 0 .2rem;justify-content:space-between}
 .pause-row select{padding:.4rem .55rem;background:var(--card)}
-.pause-row button{padding:.4rem .7rem;font-size:.9rem}.ex-done{width:100%;text-align:left;font-weight:600}textarea[hidden]{display:none}#restbar button{white-space:nowrap}
+.pause-row button{padding:.4rem .7rem;font-size:.9rem}.ex-done{width:100%;text-align:left;font-weight:600}.edit-set input{width:5rem}textarea[hidden]{display:none}#restbar button{white-space:nowrap}
 .editor-box{background:var(--bg);border:1px dashed var(--line);border-radius:10px;padding:.65rem;margin-top:.8rem}
 .sum-hero{background:var(--acc-soft);border:1px solid var(--acc);border-radius:14px;padding:1rem;margin-bottom:1rem}
 .sum-hero p{color:var(--acc-ink);font-weight:500;font-size:.96rem}
@@ -722,6 +722,9 @@ function renderHistContent(container){
    const h=el('h2',n);h.append(el('span',group(n),'group-badge'));
    box.append(h,el('p',info.sets.join('  ·  ')));if(info.note)box.append(el('p','Notatka: '+info.note));d.append(box);
   }
+  const fix=el('button','Popraw serie','soft');fix.style.marginRight='.4rem';fix.onclick=()=>editSets(d,rows);
+  d.append(fix);
+  if(justEdited===rows[0][1]+'|'+rows[0][0])d.open=true;
   const del=el('button','Usuń trening','danger');del.style.marginTop='.4rem';
   del.onclick=()=>{if(del.dataset.ok){makeSnapshot('usunięcie treningu '+rows[0][1]);const rem=new Set(rows);S.rows=S.rows.filter(r=>!rem.has(r));save();renderHistory()}else{del.dataset.ok=1;del.textContent='Na pewno usunąć?'}};
   d.append(del);return d;
@@ -729,6 +732,28 @@ function renderHistContent(container){
  if(!all.length)items.push(el('p',q||hGroup!=='Wszystkie'?'Brak treningów pasujących do filtra.':'Brak treningów. Zakończ pierwszy lub zaimportuj CSV.'));
  if(all.length>shown){const more=el('button','Pokaż starsze','soft');more.onclick=()=>{shown+=20;renderHistContent(container)};items.push(more)}
  container.replaceChildren(...items);
+}
+let justEdited='';
+function editSets(box,rows){
+ const fields=rows.map(r=>{
+  const line=el('div','','row edit-set'),name=el('span',r[4]+', seria '+(+r[7]+1)),kg=el('input'),reps=el('input'),x=el('button','Usuń','danger');
+  name.style.flexBasis='100%';kg.type=reps.type='text';kg.inputMode='decimal';reps.inputMode='numeric';
+  kg.value=r[9];reps.value=r[10];kg.setAttribute('aria-label','kg');reps.setAttribute('aria-label','powtórzenia');
+  const f={r,kg,reps,gone:false};
+  x.onclick=()=>{f.gone=!f.gone;kg.disabled=reps.disabled=f.gone;x.textContent=f.gone?'Przywróć':'Usuń'};
+  line.append(name,kg,el('span','kg ×'),reps,x);f.line=line;return f});
+ const msg=el('p'),ok=el('button','Zapisz poprawki','main'),no=el('button','Anuluj'),acts=el('div','','row');
+ no.onclick=()=>renderHistory();
+ ok.onclick=()=>{
+  const val=f=>[String(f.kg.value).trim().replace(',','.'),String(f.reps.value).trim()];
+  // puste powtórzenia zostają tylko tam, gdzie były puste (np. ćwiczenia na czas)
+  const bad=fields.some(f=>{if(f.gone)return false;const [k,n]=val(f);return (k&&isNaN(k))||(n!==String(f.r[10])&&!/^\d+$/.test(n))});
+  if(bad){msg.textContent='Popraw liczby: ciężar w kg, powtórzenia jako liczba całkowita.';return}
+  makeSnapshot('poprawki treningu '+rows[0][1]);
+  const gone=new Set();for(const f of fields){if(f.gone)gone.add(f.r);else{const [k,n]=val(f);f.r[9]=k;f.r[10]=n}}
+  S.rows=S.rows.filter(r=>!gone.has(r));justEdited=rows[0][1]+'|'+rows[0][0];save();renderHistory()};
+ acts.append(ok,no);
+ box.replaceChildren(box.firstChild,...fields.map(f=>f.line),msg,acts);
 }
 function renderHistory(){
  const fb=el('div','','filter-bar'),r1=el('div','','row');r1.style.marginTop='0';
@@ -769,7 +794,8 @@ $('finish').onclick=()=>{
  for(const [name,sets] of Object.entries(cur.sets)){const exNote=(S.notes[name]||'').trim();sets.forEach((s,i)=>{S.rows.push([TAB_LABEL(S.tab),t,fmt(new Date()),wNote,name,'',exNote,i,s[2]||'normal',s[0],s[1],'','','']);n++})}
  if(!n){$('msg').textContent='Najpierw dodaj przynajmniej jedną serię.';return}
  const added=S.rows.splice(S.rows.length-n,n);summary(S.tab,cur.start||Date.now(),cur.sets,wNote);S.rows.push(...added);
- delete S.cur[S.tab];$('msg').textContent='';skip();save();render()
+ delete S.cur[S.tab];$('msg').textContent='';skip();save();render();
+ autoUpload();
 };
 function parse(t){const out=[];let row=[],f='',q=false;for(let i=0;i<t.length;i++){const c=t[i];if(q){if(c==='"'){if(t[i+1]==='"'){f+='"';i++}else q=false}else f+=c}else if(c==='"')q=true;else if(c===','){row.push(f);f=''}else if(c==='\n'){row.push(f);out.push(row);row=[];f=''}else if(c!=='\n')f+=c}if(f||row.length){row.push(f);out.push(row)}return out}
 function importCsvText(text,sourceLabel){
@@ -861,6 +887,13 @@ async function uploadToDrive(btn=$('up'),force=false){
  btn.disabled=false;
 }
 $('up').onclick=()=>uploadToDrive($('up'),false);
+async function autoUpload(){
+ const btn=$('sum').querySelector('.main'),status=el('p');status.setAttribute('role','status');btn.parentElement.after(status);
+ if(!S.url||!S.key){status.textContent='Nie wgrano na Dysk: uzupełnij adres i hasło w Ustawieniach.';return}
+ status.textContent='Wgrywam na Dysk…';
+ await uploadToDrive(btn);
+ status.textContent=S.dirty?'Nie wgrano na Dysk. '+$('msg').textContent:'✓ Wgrano na Dysk.';
+}
 
 if('serviceWorker' in navigator){
  navigator.serviceWorker.register('sw.js').then(reg=>{
