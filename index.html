@@ -800,7 +800,7 @@ $('finish').onclick=()=>{
 function parse(t){const out=[];let row=[],f='',q=false;for(let i=0;i<t.length;i++){const c=t[i];if(q){if(c==='"'){if(t[i+1]==='"'){f+='"';i++}else q=false}else f+=c}else if(c==='"')q=true;else if(c===','){row.push(f);f=''}else if(c==='\n'){row.push(f);out.push(row);row=[];f=''}else if(c!=='\n')f+=c}if(f||row.length){row.push(f);out.push(row)}return out}
 function importCsvText(text,sourceLabel){
  const data=parse(text.replace(/^﻿/,'')),head=data.shift()||[];
- if(!head.includes('title')||!head.includes('exercise_title')){$('msg').textContent='To nie jest CSV z Hevy. Wybierz plik workout_data.csv.';return 0}
+ if(!head.includes('title')||!head.includes('exercise_title')){$('msg').textContent='To nie jest CSV. Wybierz plik workout_data.csv.';return 0}
  makeSnapshot('import CSV ('+sourceLabel+')');
  const key=r=>[r[1],r[4],r[7]].join('|'),have=new Set(S.rows.map(key));let n=0;
  for(const d of data){const r=COLS.map(c=>d[head.indexOf(c)]??'');if(!have.has(key(r))){S.rows.push(r);n++}}
