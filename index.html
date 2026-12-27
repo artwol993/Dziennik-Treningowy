@@ -99,7 +99,7 @@ button.danger{color:#b42318;border-color:rgba(180,35,24,.3)}
 .row{display:flex;gap:.55rem;align-items:center;flex-wrap:wrap;margin:.7rem 0}
 .nav{background:var(--card);padding:.35rem;border-radius:12px;border:1px solid var(--line);box-shadow:var(--shadow);gap:.3rem;margin-bottom:1.1rem}
 .nav button{flex:1;border-color:transparent;padding:.55rem .4rem;font-size:.92rem;text-align:center}
-.tabs{gap:.45rem;margin-bottom:1rem}
+.tabs{gap:.45rem;margin-bottom:1rem}#tabs{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none}#tabs button{flex:0 0 auto}
 .tabs button{flex:1 1 auto;font-weight:600;padding:.58rem .65rem;font-size:.92rem;white-space:nowrap}
 section{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:1.05rem 1.05rem .9rem;margin:1rem 0;box-shadow:var(--shadow)}
 #set{margin-top:.5rem}
@@ -162,7 +162,7 @@ summary{cursor:pointer;font-weight:600;padding:.15rem 0}
 .divider{height:1px;background:var(--line);margin:.8rem 0}
 .pause-row{background:var(--bg);border-radius:9px;padding:.4rem .65rem;margin:.75rem 0 .2rem;justify-content:space-between}
 .pause-row select{padding:.4rem .55rem;background:var(--card)}
-.pause-row button{padding:.4rem .7rem;font-size:.9rem}
+.pause-row button{padding:.4rem .7rem;font-size:.9rem}.ex-done{width:100%;text-align:left;font-weight:600}textarea[hidden]{display:none}#restbar button{white-space:nowrap}
 .editor-box{background:var(--bg);border:1px dashed var(--line);border-radius:10px;padding:.65rem;margin-top:.8rem}
 .sum-hero{background:var(--acc-soft);border:1px solid var(--acc);border-radius:14px;padding:1rem;margin-bottom:1rem}
 .sum-hero p{color:var(--acc-ink);font-weight:500;font-size:.96rem}
@@ -348,6 +348,7 @@ function progBadge(curSet,prevWorking){
 }
 function render(){
  $('tabs').replaceChildren(...Object.keys(S.plan).map(k=>{const b=el('button',TAB_LABEL(k));b.setAttribute('aria-pressed',k===S.tab);b.onclick=()=>{S.tab=k;save(false);render()};return b}));
+ const act=$('tabs').querySelector('[aria-pressed=true]');if(act)$('tabs').scrollLeft=act.offsetLeft-$('tabs').offsetLeft-16;
  const cur=S.cur[S.tab]=S.cur[S.tab]||{start:0,sets:{},note:''};
  $('wNote').value=cur.note||'';
  $('wNote').oninput=()=>{cur.note=$('wNote').value;save(false)};
@@ -382,7 +383,7 @@ function render(){
   kg.type=reps.type='text';kg.inputMode='decimal';reps.inputMode='numeric';kg.placeholder='kg';reps.placeholder='powt.';
   for(const [val,lbl] of TYPES){const o=el('option',lbl);o.value=val;tp.append(o)}
   tp.value='normal';
-  if(done.length){kg.value=done[done.length-1][0]}
+  if(done.length){const nx=prevWorking[done.filter(s=>s[2]!=='warmup').length]||done[done.length-1];kg.value=nx[0];reps.value=nx[1]}
   else if(prevWorking.length){kg.value=prevWorking[0][0];reps.value=prevWorking[0][1]}
   else if(prev.length){kg.value=prev[0][0];reps.value=prev[0][1]}
   ok.onclick=()=>{const k=kg.value.trim().replace(',','.'),r=reps.value.trim(),t=tp.value;
@@ -392,20 +393,28 @@ function render(){
   row.append(kg,reps,tp,ok);
   const pause=el('div','','row pause-row'),label=el('label','Przerwa '),sel=el('select'),go=el('button','Start przerwy','soft');
   for(const v of [30,60,90,120,150,180,240,300]){const o=el('option',Math.floor(v/60)+':'+String(v%60).padStart(2,'0'));o.value=v;sel.append(o)}
-  sel.value=S.rest[name]||120;sel.onchange=()=>{S.rest[name]=+sel.value;save(false)};
+  sel.value=S.rest[name]||120;go.textContent='Start';sel.onchange=()=>{S.rest[name]=+sel.value;save(false)};
   go.onclick=()=>rest(+sel.value);
   label.append(sel);pause.append(label,go);
-  const noteDet=el('details','','note-box'),noteVal=S.notes[name]||lastData.note||'';
-  if(noteVal)noteDet.open=true;
-  noteDet.append(el('summary',noteVal?'Notatka do ćwiczenia':'+ Dodaj notatkę do ćwiczenia'));
-  const noteInp=el('textarea');noteInp.placeholder='Np. wysokość siedziska, ustawienie ławki, chwyt...';
-  noteInp.value=noteVal;
+  const noteBtn=el('button','Notatka','soft'),noteInp=el('textarea');
+  noteInp.placeholder='Np. wysokość siedziska, ustawienie ławki, chwyt...';
+  noteInp.value=S.notes[name]||lastData.note||'';noteInp.hidden=!noteInp.value;
+  noteBtn.onclick=()=>{noteInp.hidden=!noteInp.hidden;if(!noteInp.hidden)noteInp.focus()};
   noteInp.oninput=()=>{S.notes[name]=noteInp.value;save(false)};
-  noteDet.append(noteInp);
-  sec.append(row,pause,noteDet);if(editing)editor(sec,name);return sec}));
+  pause.append(noteBtn);
+  sec.append(row,pause,noteInp);if(editing)editor(sec,name);
+  // zwijanie ukończonych ćwiczeń
+  const count=done.filter(s=>s[2]!=='warmup').length;
+  if(!editing&&count>=target(name)){
+   const key=S.tab+'|'+name,open=opened.has(key),head=el('button',(open?'▾ ':'✓ ')+name+' · '+count+'/'+target(name),'ex-done');
+   head.setAttribute('aria-expanded',open);head.onclick=()=>{open?opened.delete(key):opened.add(key);render()};
+   if(open)sec.prepend(head);else sec.replaceChildren(head);
+  }
+  return sec}));
  progress();
 }
 let editing=false,shown=20;
+const opened=new Set();
 let hQuery='',hSort='date',hGroup='Wszystkie';
 let rQuery='',rGroup='Wszystkie',rChartEx='',rMetric='e1rm';
 const DEF={'Podciąganie z obciążeniem':7,'Wznosy bokiem (hantle)':4,'Windmill':2,'Cuban Rotation':3,'Single Arm Lat Pulldown':1,'Kettlebell Pull Through':4,'Otwieranie klatki':2,'Odwrotne rozpiętki na ławce (hantle)':4};
@@ -659,7 +668,7 @@ function summary(tab,start,sets,wNote){
  const acts=el('div','','row'),upBtn=el('button','Wgraj na Dysk','main');upBtn.onclick=()=>uploadToDrive(upBtn);
  const close=el('button','Zamknij podsumowanie');close.onclick=()=>{$('sum').hidden=true;$('work').hidden=false};
  acts.append(upBtn,close);
- $('sum').replaceChildren(hero,...muscleList(done),...lines,acts);
+ $('sum').replaceChildren(hero,acts,...muscleList(done),...lines);
  $('sum').hidden=false;$('work').hidden=true;scrollTo(0,0)
 }
 function editor(sec,name){
