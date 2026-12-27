@@ -135,8 +135,13 @@ function summary(tab,start,sets){
   for(const r of S.rows)if(r[4]===name)max=Math.max(max,+r[9]||0);
   for(const x of v){n++;reps+=+x[1];vol+=(+x[0]||0)*x[1];if((+x[0]||0)>(+best[0]||0)||((+x[0]||0)===(+best[0]||0)&&+x[1]>+best[1]))best=x}
   lines.push(el('h2',v.length+' × '+name),el('p','Najlepsza seria: '+show(best)+(max&&+best[0]>max?'. Nowy rekord ciężaru!':'')))}
- const close=el('button','Zamknij podsumowanie','main');close.onclick=()=>{$('sum').hidden=true;$('work').hidden=false};
- $('sum').replaceChildren(el('h1','Trening '+tab+' ukończony'),el('p','Czas: '+dur(Date.now()-start)+'. Objętość: '+Math.round(vol)+' kg. Serie: '+n+'. Powtórzenia: '+reps+'.'),top?el('p','Najbardziej zaangażowana partia: '+top[0]+' ('+top[1]+' serii).'):'',...muscleList(done),...lines,close);
+ const acts=el('div','','row');
+ const upBtn=el('button','Wgraj na Dysk','main');
+ upBtn.onclick=()=>uploadToDrive(upBtn);
+ const close=el('button','Zamknij podsumowanie');
+ close.onclick=()=>{$('sum').hidden=true;$('work').hidden=false};
+ acts.append(upBtn,close);
+ $('sum').replaceChildren(el('h1','Trening '+tab+' ukończony'),el('p','Czas: '+dur(Date.now()-start)+'. Objętość: '+Math.round(vol)+' kg. Serie: '+n+'. Powtórzenia: '+reps+'.'),top?el('p','Najbardziej zaangażowana partia: '+top[0]+' ('+top[1]+' serii).'):'',...muscleList(done),...lines,acts);
  $('sum').hidden=false;$('work').hidden=true;scrollTo(0,0)}
 function editor(sec,name){
  const plan=S.plan[S.tab],i=plan.indexOf(name),row=el('div','','row'),inp=el('input');inp.type='text';inp.value=name;
@@ -211,12 +216,10 @@ $('finish').onclick=()=>{
  delete S.cur[S.tab];$('msg').textContent='';skip();render()};
 function parse(t){const out=[];let row=[],f='',q=false;for(let i=0;i<t.length;i++){const c=t[i];
  if(q){if(c==='"'){if(t[i+1]==='"'){f+='"';i++}else q=false}else f+=c}
- else if(c==='"')q=true;else if(c===','){row.push(f);f=''}else if(c==='
-'){row.push(f);out.push(row);row=[];f=''}else if(c!=='
-')f+=c}
+ else if(c==='"')q=true;else if(c===','){row.push(f);f=''}else if(c==='\n'){row.push(f);out.push(row);row=[];f=''}else if(c!=='\r')f+=c}
  if(f||row.length){row.push(f);out.push(row)}return out}
 $('file').onchange=async e=>{const file=e.target.files[0];if(!file)return;
- const data=parse((await file.text()).replace(/^﻿/,'')),head=data.shift()||[];
+ const data=parse((await file.text()).replace(/^\uFEFF/,'')),head=data.shift()||[];
  if(!head.includes('title')||!head.includes('exercise_title')){$('msg').textContent='To nie jest CSV z Hevy. Wybierz plik workout_data.csv.';return}
  const key=r=>[r[1],r[4],r[7]].join('|'),have=new Set(S.rows.map(key));let n=0;
  for(const d of data){const r=COLS.map(c=>d[head.indexOf(c)]??'');if(!have.has(key(r))){S.rows.push(r);n++}}
@@ -225,17 +228,20 @@ const toCsv=()=>{const q=v=>'"'+String(v).replace(/"/g,'""')+'"';
  return [COLS,...[...S.rows].sort((a,b)=>when(b[1])-when(a[1]))].map(r=>r.map(q).join(',')).join('\n')};
 for(const [id,k] of [['url','url'],['key','key']]){$(id).value=S[k]||'';$(id).onchange=()=>{S[k]=$(id).value.trim();save()}}
 $('toggleKey').onclick=()=>{const k=$('key');const show=k.type==='password';k.type=show?'text':'password';$('toggleKey').textContent=show?'Ukryj':'Pokaż'};
-$('up').onclick=async()=>{const say=t=>{$('msg').textContent=t;$('up').textContent=t==='OK'?'Wgrano':'Wgraj na Dysk'};
+async function uploadToDrive(btn=$('up')){
+ const say=t=>{$('msg').textContent=t;btn.textContent=t==='OK'?'Wgrano':'Wgraj na Dysk'};
  if(!S.url||!S.key){$('msg').textContent='Uzupełnij adres i hasło w „Ustawieniach Dysku”.';return}
  if(!S.rows.length){$('msg').textContent='Brak treningów do wgrania.';return}
- $('up').disabled=true;$('up').textContent='Wgrywam…';
+ btn.disabled=true;btn.textContent='Wgrywam…';
  try{const r=await fetch(S.url,{method:'POST',body:JSON.stringify({klucz:S.key,csv:toCsv()})});
   if(!r.ok)throw new Error('HTTP '+r.status);
   const t=(await r.text()).trim();
   if(t==='OK'){S.lastBackup=fmt(new Date());save();updateBackupInfo();say('OK');$('msg').textContent='Plik na Dysku zaktualizowany.'}
   else say(t.slice(0,200))}
  catch(e){say('Nie udało się wgrać ('+(e.message||'błąd sieci')+'). Sprawdź internet i adres.')}
- $('up').disabled=false};
+ btn.disabled=false;
+}
+$('up').onclick=()=>uploadToDrive($('up'));
 $('exp').onclick=()=>{const csv=toCsv();
  const link=el('a');link.href=URL.createObjectURL(new Blob([csv],{type:'text/csv'}));link.download='workout_data.csv';document.body.append(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(link.href),1000)};
 if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
