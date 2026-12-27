@@ -22,17 +22,17 @@ p{margin:.25rem 0;color:var(--mut);font-size:.9rem}
 .bar{position:sticky;top:env(safe-area-inset-top,0px);background:var(--bg);padding:.4rem 0}select{font:inherit;color:inherit;background:var(--card);border:1px solid var(--line);border-radius:6px;padding:.55rem}
 details{border-top:1px solid var(--line);padding:.6rem 0}summary{cursor:pointer;font-weight:600}
 progress{flex:1;height:.8rem;accent-color:var(--acc)}#clock{font-variant-numeric:tabular-nums}
+#restbar{position:fixed;left:0;right:0;bottom:0;display:flex;gap:.4rem;align-items:center;justify-content:center;background:var(--card);border-top:2px solid var(--acc);padding:.6rem .5rem calc(.6rem + env(safe-area-inset-bottom,0px))}#restbar[hidden]{display:none}main{padding-bottom:6rem}
 #timer{font-size:1.6rem;font-variant-numeric:tabular-nums;min-width:4rem}
 </style></head><body><main>
 <h1>Dziennik treningowy</h1>
-<div class="row"><button id="vT" aria-pressed="true">Trening</button><button id="vH" aria-pressed="false">Historia</button><button id="vR" aria-pressed="false">Rekordy</button></div>
+<div class="row"><button id="vT" aria-pressed="true">Trening</button><button id="vH" aria-pressed="false">Historia</button><button id="vR" aria-pressed="false">Rekordy</button><button id="vS" aria-pressed="false">Ustawienia</button></div>
 <div id="rec" hidden></div>
 <div id="hist" hidden></div>
 <div id="sum" hidden></div>
 <div id="work">
 <div class="row" id="tabs"></div>
 <div class="row"><button id="edit" aria-pressed="false">Edytuj ćwiczenia</button></div>
-<div class="row bar"><span id="timer">0:00</span><button id="stop">Zatrzymaj przerwę</button><button id="notif">Włącz powiadomienia</button></div>
 <div class="row"><button class="main" id="start">Rozpocznij trening</button><span id="clock"></span></div>
 <div class="row"><progress id="bar" max="100" value="0"></progress><span id="pct"></span></div>
 <div id="list"></div>
@@ -40,7 +40,8 @@ progress{flex:1;height:.8rem;accent-color:var(--acc)}#clock{font-variant-numeric
 <div class="row"><button class="main" id="finish">Zakończ trening</button></div>
 </div>
 <p id="msg" role="status"></p>
-<section><h2>Twoje dane</h2>
+<section id="set" hidden><h2>Twoje dane</h2>
+<div class="row"><button id="notif">Włącz powiadomienia</button><button id="try">Posłuchaj dźwięku</button></div>
 <p>Zapisują się tylko w tej przeglądarce. Po treningu pobierz kopię.</p>
 <div class="row"><label>Import CSV z Hevy <input type="file" id="file" accept=".csv"></label></div>
 <div class="row"><button id="up" class="main">Wgraj na Dysk</button><button id="exp" hidden>Pobierz workout_data.csv</button></div>
@@ -48,6 +49,7 @@ progress{flex:1;height:.8rem;accent-color:var(--acc)}#clock{font-variant-numeric
 <div class="row"><input type="text" id="url" placeholder="Adres aplikacji (…/exec)"></div>
 <div class="row"><input type="text" id="key" placeholder="Hasło"></div></details></section>
 </main>
+<div id="restbar" hidden><span id="timer">0:00</span><button id="minus">−15 s</button><button id="plus">+15 s</button><button id="stop" class="main">Pomiń przerwę</button></div>
 <script>
 const PLAN={A:['Podciąganie z obciążeniem','Wznosy bokiem (hantle)','Wiosłowanie iso-lateral (maszyna)','Przysiad w wykroku z hantlami','Windmill'],
 B:['Cuban Rotation','Single Arm Lat Pulldown','Wyciskanie leżąc (sztanga)','Arnold Press (Dumbbell)','Martwy ciąg (trap bar)','Kettlebell Pull Through','Otwieranie klatki'],
@@ -77,10 +79,10 @@ function render(){
    if(!/^\d+$/.test(r)||(k&&isNaN(k))){$('msg').textContent='Wpisz liczbę powtórzeń i ewentualnie ciężar w kg.';return}
    cur.start=cur.start||Date.now();(cur.sets[name]=done).push([k,r]);$('msg').textContent='';save();render();rest(S.rest[name]||120)};
   row.append(kg,reps,ok);
-  const pause=el('div','','row'),label=el('label','Przerwa '),sel=el('select'),go=el('button','Start przerwy');
+  const pause=el('div','','row'),label=el('label','Przerwa '),sel=el('select');
   for(const v of [30,60,90,120,150,180,240,300]){const o=el('option',Math.floor(v/60)+':'+String(v%60).padStart(2,'0'));o.value=v;sel.append(o)}
-  sel.value=S.rest[name]||120;sel.onchange=()=>{S.rest[name]=+sel.value;save()};go.onclick=()=>rest(+sel.value);
-  label.append(sel);pause.append(label,go);sec.append(row,pause);if(editing)editor(sec,name);return sec}));
+  sel.value=S.rest[name]||120;sel.onchange=()=>{S.rest[name]=+sel.value;save()};
+  label.append(sel);pause.append(label);sec.append(row,pause);if(editing)editor(sec,name);return sec}));
  progress();
 }
 let editing=false,shown=20;
@@ -148,29 +150,37 @@ function history(){
  if(all.length>shown){const more=el('button','Pokaż starsze');more.onclick=()=>{shown+=20;history()};items.push(more)}
  $('hist').replaceChildren(...items)}
 function view(v){$('sum').hidden=true;
- for(const [k,box,btn] of [['T','work','vT'],['H','hist','vH'],['R','rec','vR']]){$(box).hidden=k!==v;$(btn).setAttribute('aria-pressed',k===v)}
- if(v==='H')history();else if(v==='R')records();else render()}
-$('vT').onclick=()=>view('T');$('vH').onclick=()=>view('H');$('vR').onclick=()=>view('R');
+ for(const [k,box,btn] of [['T','work','vT'],['H','hist','vH'],['R','rec','vR'],['S','set','vS']]){$(box).hidden=k!==v;$(btn).setAttribute('aria-pressed',k===v)}
+ if(v==='H')history();else if(v==='R')records();else if(v==='T')render()}
+$('vT').onclick=()=>view('T');$('vH').onclick=()=>view('H');$('vR').onclick=()=>view('R');$('vS').onclick=()=>view('S');
 $('edit').onclick=()=>{editing=!editing;$('edit').setAttribute('aria-pressed',editing);render()};
 let end=S.end||0;
 let audio,tones=[];
 function hush(){tones.forEach(o=>{try{o.stop()}catch(e){}});tones=[]}
 // sygnał planowany z góry w zegarze audio, więc nie zależy od spowolnionych timerów w tle
 function beep(sec){hush();try{audio=audio||new AudioContext();audio.resume();
- for(const d of [0]){const o=audio.createOscillator(),t=audio.currentTime+sec+d;o.frequency.value=880;o.connect(audio.destination);o.start(t);o.stop(t+.5);tones.push(o)}}catch(e){}}
-const rest=sec=>{end=S.end=Date.now()+sec*1000;save();beep(sec)};
-async function alarm(){try{navigator.vibrate?.([300,150,300])}catch(e){}
- try{if(Notification.permission==='granted'){const r=await navigator.serviceWorker.ready;r.showNotification('Koniec przerwy',{body:'Czas na następną serię',tag:'przerwa',renotify:true,vibrate:[300,150,300]})}}catch(e){}}
+ const t=audio.currentTime+sec;
+ for(const [f,vol] of [[587,.5],[1174,.12]]){const o=audio.createOscillator(),g=audio.createGain();o.frequency.value=f;
+  g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(vol,t+.04);g.gain.exponentialRampToValueAtTime(.001,t+1.4);
+  o.connect(g);g.connect(audio.destination);o.start(t);o.stop(t+1.5);tones.push(o)}}catch(e){}}
+async function notify(title,body,silent){try{if(Notification.permission==='granted'){const r=await navigator.serviceWorker.ready;
+ await r.showNotification(title,{body,tag:'przerwa',silent,renotify:!silent})}}catch(e){}}
+function running(){const d=new Date(end);notify('Przerwa trwa','Koniec o '+d.toLocaleTimeString('pl-PL'),true)}
+async function unnotify(){try{const r=await navigator.serviceWorker.ready;(await r.getNotifications({tag:'przerwa'})).forEach(n=>n.close())}catch(e){}}
+function skip(){end=S.end=0;hush();save();unnotify()}
+function shift(sec){if(!end)return;end=S.end=end+sec*1000;const left=(end-Date.now())/1000;if(left<=0){skip();return}save();beep(left);running()}
+const rest=sec=>{end=S.end=Date.now()+sec*1000;save();beep(sec);running()};
+async function alarm(){try{navigator.vibrate?.([250,120,250])}catch(e){}notify('Koniec przerwy','Czas na następną serię',false)}
 setInterval(()=>{if(end&&Date.now()>=end){const late=Date.now()-end;end=S.end=0;save();if(late<15000)alarm()}},500);
-setInterval(()=>{const s=Math.max(0,Math.ceil((end-Date.now())/1000));$('timer').textContent=Math.floor(s/60)+':'+String(s%60).padStart(2,'0')},250);
-$('stop').onclick=()=>{end=S.end=0;hush();save()};
+setInterval(()=>{const s=Math.max(0,Math.ceil((end-Date.now())/1000));$('restbar').hidden=!end;$('timer').textContent=Math.floor(s/60)+':'+String(s%60).padStart(2,'0')},250);
+$('stop').onclick=skip;$('minus').onclick=()=>shift(-15);$('plus').onclick=()=>shift(15);$('try').onclick=()=>beep(0);
 $('add').onclick=()=>{const n=$('newEx').value.trim();if(n&&!S.plan[S.tab].includes(n)){S.plan[S.tab].push(n);$('newEx').value='';save();render()}};
 $('finish').onclick=()=>{const cur=S.cur[S.tab],t=fmt(new Date(cur.start||Date.now()));let n=0;
  for(const [name,sets] of Object.entries(cur.sets))sets.forEach((s,i)=>{S.rows.push(['Trening '+S.tab,t,fmt(new Date()),'',name,'','',i,'normal',s[0],s[1],'','','']);n++});
  if(!n){$('msg').textContent='Najpierw dodaj przynajmniej jedną serię.';return}
  const added=S.rows.splice(S.rows.length-n,n);summary(S.tab,cur.start||Date.now(),cur.sets);S.rows.push(...added);
  
- delete S.cur[S.tab];$('msg').textContent='';end=S.end=0;hush();save();render()};
+ delete S.cur[S.tab];$('msg').textContent='';skip();render()};
 function parse(t){const out=[];let row=[],f='',q=false;for(let i=0;i<t.length;i++){const c=t[i];
  if(q){if(c==='"'){if(t[i+1]==='"'){f+='"';i++}else q=false}else f+=c}
  else if(c==='"')q=true;else if(c===','){row.push(f);f=''}else if(c==='\n'){row.push(f);out.push(row);row=[];f=''}else if(c!=='\r')f+=c}
