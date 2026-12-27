@@ -145,6 +145,11 @@ summary{cursor:pointer;font-weight:600;padding:.15rem 0}
 .stat-box .lbl{font-size:.76rem;color:var(--mut)}
 .stat-box .num{font-size:1.05rem;font-weight:700;color:var(--acc-ink);font-variant-numeric:tabular-nums}
 .pr-badge{display:inline-block;background:var(--ok-bg);color:var(--ok-ink);font-weight:600;font-size:.82rem;padding:.15rem .5rem;border-radius:999px;margin-left:.4rem}
+.banner{margin:.7rem 0;padding:.65rem .85rem;border-radius:11px;display:flex;gap:.6rem;align-items:center;justify-content:space-between;flex-wrap:wrap;font-weight:500}
+.banner.warn{background:var(--warn-bg);color:var(--warn-ink);border:1px solid rgba(122,74,0,.25)}
+.banner.info{background:var(--acc-soft);color:var(--acc-ink);border:1px solid var(--acc)}
+.banner[hidden]{display:none}
+.banner button{padding:.38rem .7rem;font-size:.86rem}
 #msg{margin:.7rem 0;padding:.55rem .8rem;border-radius:9px;background:var(--warn-bg);color:var(--warn-ink);font-weight:500}
 #msg:empty{display:none}
 .divider{height:1px;background:var(--line);margin:.8rem 0}
@@ -158,12 +163,17 @@ summary{cursor:pointer;font-weight:600;padding:.15rem 0}
 .filter-bar .row{margin:.35rem 0}
 .chip-row{display:flex;gap:.4rem;flex-wrap:wrap;margin-top:.5rem}
 .chip{padding:.35rem .65rem;font-size:.84rem;border-radius:999px}
+.conflict-box{background:var(--warn-bg);color:var(--warn-ink);border:1px solid rgba(122,74,0,.35);border-radius:12px;padding:.85rem;margin:.75rem 0}
+.conflict-box[hidden]{display:none}
+.meta-txt{font-size:.84rem;color:var(--mut);margin:.25rem 0}
 #restbar{position:fixed;left:0;right:0;bottom:0;display:flex;gap:.5rem;align-items:center;justify-content:center;background:var(--card);border-top:3px solid var(--acc);box-shadow:0 -4px 16px rgba(0,0,0,.12);padding:.75rem .6rem calc(.75rem + env(safe-area-inset-bottom,0px));z-index:10}
 #restbar[hidden]{display:none}
 #timer{font-size:1.7rem;font-weight:700;color:var(--acc-ink);font-variant-numeric:tabular-nums;min-width:4.4rem;text-align:center}
 </style></head><body><main>
 <h1>Dziennik treningowy</h1>
 <div class="row nav"><button id="vT" aria-pressed="true">Trening</button><button id="vH" aria-pressed="false">Historia</button><button id="vR" aria-pressed="false">Rekordy</button><button id="vS" aria-pressed="false">Ustawienia</button></div>
+<div id="updateBanner" class="banner info" hidden><span id="updateText">Dostępna jest nowa wersja aplikacji.</span><button id="reloadApp" class="main" type="button">Odśwież</button></div>
+<div id="undoBanner" class="banner warn" hidden><span id="undoText"></span><button id="undoBtn" type="button">Cofnij</button></div>
 <div id="rec" hidden></div>
 <div id="hist" hidden></div>
 <div id="sum" hidden></div>
@@ -181,15 +191,27 @@ summary{cursor:pointer;font-weight:600;padding:.15rem 0}
 <section id="set" hidden><h2>Twoje dane</h2>
 <div class="row" style="margin-top:.8rem"><button id="notif" class="soft">Włącz powiadomienia</button><button id="try">Posłuchaj dźwięku</button></div>
 <p id="backupInfo">Zapisują się tylko w tej przeglądarce. Po treningu pobierz kopię.</p>
+<p id="storageInfo" class="meta-txt"></p>
 <div class="divider"></div>
 <div class="row"><label style="font-weight:500">Import CSV z Hevy <input type="file" id="file" accept=".csv" style="margin-top:.35rem;width:100%"></label></div>
-<div class="row"><button id="up" class="main">Wgraj na Dysk</button><button id="exp">Pobierz workout_data.csv</button></div>
+<div class="row"><button id="up" class="main">Wgraj na Dysk</button><button id="checkSync" class="soft">Sprawdź Dysk</button><button id="exp">Pobierz workout_data.csv</button></div>
+<div id="conflictBox" class="conflict-box" hidden>
+ <h2 style="margin-bottom:.35rem">Konflikt wersji na Dysku</h2>
+ <p id="conflictDesc" style="color:var(--warn-ink)"></p>
+ <div class="row" style="margin-bottom:0">
+  <button id="pullDrive" class="main" type="button">Importuj z Dysku</button>
+  <button id="dlLocalConflict" type="button">Pobierz kopię lokalną</button>
+  <button id="forceUpload" class="danger" type="button">Wymuś nadpisanie</button>
+ </div>
+</div>
 <details style="margin-top:.9rem;box-shadow:none;background:var(--bg)"><summary>Ustawienia Dysku</summary>
 <div class="row"><input type="text" id="url" placeholder="Adres aplikacji (…/exec)"></div>
-<div class="row"><input type="password" id="key" placeholder="Hasło"><button id="toggleKey" type="button">Pokaż</button></div></details></section>
+<div class="row"><input type="password" id="key" placeholder="Hasło"><button id="toggleKey" type="button">Pokaż</button></div>
+<p class="meta-txt">Hasło jest przechowywane lokalnie w przeglądarce jako prosty klucz do prywatnego Apps Script.</p></details></section>
 </main>
 <div id="restbar" hidden><span id="timer">0:00</span><button id="minus">−15 s</button><button id="plus">+15 s</button><button id="stop" class="main">Pomiń przerwę</button></div>
 <script>
+const SCHEMA_VERSION=2;
 const PLAN={
  A:['Podciąganie z obciążeniem','Wznosy bokiem (hantle)','Wiosłowanie iso-lateral (maszyna)','Przysiad w wykroku z hantlami','Windmill'],
  B:['Cuban Rotation','Single Arm Lat Pulldown','Wyciskanie leżąc (sztanga)','Arnold Press (Dumbbell)','Martwy ciąg (trap bar)','Kettlebell Pull Through','Otwieranie klatki'],
@@ -203,13 +225,65 @@ const M=['sty','lut','mar','kwi','maj','cze','lip','sie','wrz','paź','lis','gru
 const TYPES=[['normal','Robocza'],['warmup','Rozgrzewkowa'],['dropset','Dropset'],['failure','Do upadku']];
 const TYPE_LABEL=Object.fromEntries(TYPES);
 const $=id=>document.getElementById(id);
-let S={plan:PLAN,target:{},rest:{},notes:{},rows:[],cur:{},tab:'A',lastBackup:''};
+let S={schemaVersion:SCHEMA_VERSION,plan:PLAN,target:{},rest:{},notes:{},rows:[],cur:{},tab:'A',lastBackup:'',lastRemoteRows:0,lastRemoteHash:'',dirty:false};
 try{S=Object.assign(S,JSON.parse(localStorage.getItem('dz')))}catch(e){}
+S.schemaVersion=SCHEMA_VERSION;
 S.notes=S.notes||{};
 S.plan=S.plan||{};
 for(const [k,v] of Object.entries(PLAN))if(!Array.isArray(S.plan[k]))S.plan[k]=v.slice();
 if(!S.plan[S.tab])S.tab='A';
-const save=()=>{try{localStorage.setItem('dz',JSON.stringify(S))}catch(e){$('msg').textContent='Przeglądarka nie zapisała danych. Pobierz kopię CSV.'}};
+
+let undoSnap=null,undoTimer=null;
+function save(markDirty=true){
+ if(markDirty)S.dirty=true;
+ try{
+  const payload=JSON.stringify(S);
+  if(payload.length>4500000)$('msg').textContent='Uwaga: lokalny magazyn zbliża się do limitu (~5 MB). Pobierz kopię CSV.';
+  localStorage.setItem('dz',payload);
+ }catch(e){
+  $('msg').textContent='Przeglądarka nie zapisała danych (limit pamięci). Pobierz kopię CSV.';
+ }
+ updateStorageInfo();
+}
+function makeSnapshot(label){
+ undoSnap={
+  label,
+  at:Date.now(),
+  plan:JSON.parse(JSON.stringify(S.plan)),
+  target:JSON.parse(JSON.stringify(S.target||{})),
+  rest:JSON.parse(JSON.stringify(S.rest||{})),
+  notes:JSON.parse(JSON.stringify(S.notes||{})),
+  rows:JSON.parse(JSON.stringify(S.rows||[])),
+  cur:JSON.parse(JSON.stringify(S.cur||{}))
+ };
+ try{sessionStorage.setItem('dz_undo',JSON.stringify(undoSnap))}catch(e){}
+ showUndoBanner(label);
+}
+function loadUndoSnapshot(){
+ if(undoSnap)return undoSnap;
+ try{undoSnap=JSON.parse(sessionStorage.getItem('dz_undo')||'null')}catch(e){undoSnap=null}
+ return undoSnap;
+}
+function showUndoBanner(label){
+ const snap=loadUndoSnapshot();
+ if(!snap||Date.now()-snap.at>60000){$('undoBanner').hidden=true;return}
+ $('undoText').textContent='Cofnij: '+label;
+ $('undoBanner').hidden=false;
+ clearTimeout(undoTimer);
+ undoTimer=setTimeout(()=>{$('undoBanner').hidden=true},60000);
+}
+$('undoBtn').onclick=()=>{
+ const snap=loadUndoSnapshot();
+ if(!snap)return;
+ S.plan=snap.plan;S.target=snap.target;S.rest=snap.rest;S.notes=snap.notes;S.rows=snap.rows;S.cur=snap.cur;
+ undoSnap=null;try{sessionStorage.removeItem('dz_undo')}catch(e){}
+ $('undoBanner').hidden=true;
+ save(true);render();
+ if(!$('hist').hidden)history();
+ if(!$('rec').hidden)records();
+ $('msg').textContent='Przywrócono stan sprzed operacji: '+snap.label+'.';
+};
+
 const el=(t,text,cls)=>{const e=document.createElement(t);if(text)e.textContent=text;if(cls)e.className=cls;return e};
 const fmt=d=>`${d.getDate()} ${M[d.getMonth()]} ${d.getFullYear()}, ${String(d.getHours()).padStart(2,'0')}:${String(d.getMinutes()).padStart(2,'0')}`;
 const when=s=>{
@@ -224,6 +298,25 @@ const typeBadge=tp=>{
  if(!tp||tp==='normal')return null;
  return el('span',TYPE_LABEL[tp]||tp,'type-tag t-'+tp);
 };
+function rowsHash(rows){
+ const keys=(rows||[]).map(r=>[r[1],r[4],r[7],r[8],r[9],r[10]].join('|')).sort();
+ let h=2166136261;
+ for(const k of keys){
+  for(let i=0;i<k.length;i++){h^=k.charCodeAt(i);h=Math.imul(h,16777619)}
+ }
+ return (h>>>0).toString(16);
+}
+function updateBackupInfo(){
+ const syncTag=S.dirty?' (niezsynchronizowane zmiany)':'';
+ $('backupInfo').textContent='Zapisują się tylko w tej przeglądarce.'+(S.lastBackup?' Ostatni backup na Dysk: '+S.lastBackup+syncTag+'.':' Po treningu pobierz kopię.');
+}
+function updateStorageInfo(){
+ try{
+  const used=(localStorage.getItem('dz')||'').length*2;
+  const kb=Math.round(used/1024);
+  $('storageInfo').textContent=`Wierszy w historii: ${(S.rows||[]).length} · Szacowany rozmiar w przeglądarce: ~${kb} KB`;
+ }catch(e){$('storageInfo').textContent=''}
+}
 function lastEntries(name){
  let t=0,out=[],note='';
  for(const r of S.rows){
@@ -246,14 +339,11 @@ function progBadge(curSet,prevWorking){
  if(cr<pr)return el('span','↓ '+(cr-pr)+' powt.','prog-tag prog-down');
  return el('span','=','prog-tag prog-eq');
 }
-function updateBackupInfo(){
- $('backupInfo').textContent='Zapisują się tylko w tej przeglądarce.'+(S.lastBackup?' Ostatni backup na Dysk: '+S.lastBackup+'.':' Po treningu pobierz kopię.');
-}
 function render(){
- $('tabs').replaceChildren(...Object.keys(S.plan).map(k=>{const b=el('button',TAB_LABEL(k));b.setAttribute('aria-pressed',k===S.tab);b.onclick=()=>{S.tab=k;save();render()};return b}));
+ $('tabs').replaceChildren(...Object.keys(S.plan).map(k=>{const b=el('button',TAB_LABEL(k));b.setAttribute('aria-pressed',k===S.tab);b.onclick=()=>{S.tab=k;save(false);render()};return b}));
  const cur=S.cur[S.tab]=S.cur[S.tab]||{start:0,sets:{},note:''};
  $('wNote').value=cur.note||'';
- $('wNote').oninput=()=>{cur.note=$('wNote').value;save()};
+ $('wNote').oninput=()=>{cur.note=$('wNote').value;save(false)};
  const listEx=S.plan[S.tab]||[];
  if(!listEx.length){
   const empty=el('section');
@@ -295,7 +385,7 @@ function render(){
   row.append(kg,reps,tp,ok);
   const pause=el('div','','row pause-row'),label=el('label','Przerwa '),sel=el('select'),go=el('button','Start przerwy','soft');
   for(const v of [30,60,90,120,150,180,240,300]){const o=el('option',Math.floor(v/60)+':'+String(v%60).padStart(2,'0'));o.value=v;sel.append(o)}
-  sel.value=S.rest[name]||120;sel.onchange=()=>{S.rest[name]=+sel.value;save()};
+  sel.value=S.rest[name]||120;sel.onchange=()=>{S.rest[name]=+sel.value;save(false)};
   go.onclick=()=>rest(+sel.value);
   label.append(sel);pause.append(label,go);
   const noteDet=el('details','','note-box'),noteVal=S.notes[name]||lastData.note||'';
@@ -303,7 +393,7 @@ function render(){
   noteDet.append(el('summary',noteVal?'Notatka do ćwiczenia':'+ Dodaj notatkę do ćwiczenia'));
   const noteInp=el('textarea');noteInp.placeholder='Np. wysokość siedziska, ustawienie ławki, chwyt...';
   noteInp.value=noteVal;
-  noteInp.oninput=()=>{S.notes[name]=noteInp.value;save()};
+  noteInp.oninput=()=>{S.notes[name]=noteInp.value;save(false)};
   noteDet.append(noteInp);
   sec.append(row,pause,noteDet);if(editing)editor(sec,name);return sec}));
  progress();
@@ -317,7 +407,7 @@ const dur=ms=>{const s=Math.floor(ms/1000);return Math.floor(s/3600)+':'+String(
 function progress(){const c=S.cur[S.tab];let a=0,b=0;for(const n of S.plan[S.tab]){const t=target(n);b+=t;const w=(c.sets[n]||[]).filter(s=>s[2]!=='warmup').length;a+=Math.min(t,w)}
  const v=b?Math.round(a/b*100):0;$('bar').value=v;$('pct').textContent=v+'% ('+a+'/'+b+' serii)';$('start').hidden=!!c.start}
 setInterval(()=>{const c=S.cur[S.tab];$('clock').textContent=c&&c.start?'Czas: '+dur(Date.now()-c.start):''},500);
-$('start').onclick=()=>{S.cur[S.tab].start=Date.now();save();render()};
+$('start').onclick=()=>{S.cur[S.tab].start=Date.now();save(false);render()};
 let wakeLock=null;
 async function toggleWake(){
  if(!('wakeLock' in navigator)){$('msg').textContent='Ta przeglądarka nie obsługuje blokady wygaszania ekranu.';return}
@@ -332,7 +422,6 @@ $('wake').onclick=toggleWake;
 document.addEventListener('visibilitychange',async()=>{
  if(!document.hidden){checkRest();updateTimerUI();if($('wake').getAttribute('aria-pressed')==='true'&&!wakeLock&&'wakeLock' in navigator){try{wakeLock=await navigator.wakeLock.request('screen')}catch(e){}}}
 });
-// główna partia według nazwy ćwiczenia; kolejność reguł ma znaczenie
 const GROUPS=[['Brzuch',/crunch|brzusz|plank|deska|ab wheel|knee raise|leg raise|unoszenie nóg|russian|pallof|hollow|windmill|twist|dead bug|toes to bar/i],
 ['Barki',/wznosy bok|lateral raise|shoulder|arnold|overhead|nad głow|rear delt|odwrotne rozpi|cuban|face pull|push press|front raise|upright|y raise|landmine press|pike|handstand/i],
 ['Biceps',/curl(?!.*leg)|uginanie ramion|chin up/i],['Triceps',/tricep|triceps|pushdown|prostowanie ramion|bench dip/i],
@@ -440,13 +529,9 @@ function records(){
  const allNames=Object.keys(best).sort((a,b)=>a.localeCompare(b,'pl'));
  if(!rChartEx&&allNames.length)rChartEx=allNames[0];
  if(rChartEx&&!best[rChartEx]&&allNames.length)rChartEx=allNames[0];
-
- const parts=[];
- parts.push(el('h1','Serie robocze (30 dni)'),...muscleList(recent));
- parts.push(el('h1','Wykres progresu'));
+ const parts=[el('h1','Serie robocze (30 dni)'),...muscleList(recent),el('h1','Wykres progresu')];
  if(allNames.length){
-  const card=el('div','','chart-card');
-  const selRow=el('div','','row');selRow.style.marginTop='0';
+  const card=el('div','','chart-card'),selRow=el('div','','row');selRow.style.marginTop='0';
   const exSel=el('select');exSel.style.flex='1';
   for(const n of allNames){const o=el('option',n);o.value=n;exSel.append(o)}
   exSel.value=rChartEx;exSel.onchange=()=>{rChartEx=exSel.value;records()};
@@ -456,61 +541,39 @@ function records(){
   }
   mSel.value=rMetric;mSel.onchange=()=>{rMetric=mSel.value;records()};
   selRow.append(exSel,mSel);
-  const b=best[rChartEx];
-  const stats=el('div','','stat-grid');
+  const b=best[rChartEx],stats=el('div','','stat-grid');
   const mkStat=(lbl,num)=>{const d=el('div','','stat-box');d.append(el('div',lbl,'lbl'),el('div',num,'num'));return d};
-  stats.append(
-   mkStat('Max waga',b.maxKg?b.maxKg+' kg':'BW'),
-   mkStat('Max powt.',String(b.maxReps)),
-   mkStat('Max e1RM',b.bestE1rm?b.bestE1rm+' kg':'—')
-  );
+  stats.append(mkStat('Max waga',b.maxKg?b.maxKg+' kg':'BW'),mkStat('Max powt.',String(b.maxReps)),mkStat('Max e1RM',b.bestE1rm?b.bestE1rm+' kg':'—'));
   card.append(selRow,stats);
   const pts=exerciseSeries(rChartEx);
-  if(pts.length)card.append(buildLineChart(pts,rMetric));
-  else card.append(el('p','Za mało danych do wykresu.'));
+  card.append(pts.length?buildLineChart(pts,rMetric):el('p','Za mało danych do wykresu.'));
   parts.push(card);
- }else{
-  parts.push(el('p','Brak danych do wykresów. Zakończ trening lub zaimportuj CSV.'));
- }
-
+ }else parts.push(el('p','Brak danych do wykresów. Zakończ trening lub zaimportuj CSV.'));
  parts.push(el('h1','Rekordy (kliknij, aby pokazać wykres)'));
- const fb=el('div','','filter-bar');
- const fr=el('div','','row');fr.style.marginTop='0';
+ const fb=el('div','','filter-bar'),fr=el('div','','row');fr.style.marginTop='0';
  const qInp=el('input');qInp.type='text';qInp.placeholder='Szukaj ćwiczenia...';qInp.value=rQuery;
  qInp.oninput=()=>{rQuery=qInp.value;renderRecList(listWrap,best)};
  const gSel=el('select');
  for(const g of allGroups()){const o=el('option',g);o.value=g;gSel.append(o)}
  gSel.value=rGroup;gSel.onchange=()=>{rGroup=gSel.value;renderRecList(listWrap,best)};
- fr.append(qInp,gSel);fb.append(fr);
- parts.push(fb);
- const listWrap=el('div');
- renderRecList(listWrap,best);
- parts.push(listWrap);
+ fr.append(qInp,gSel);fb.append(fr);parts.push(fb);
+ const listWrap=el('div');renderRecList(listWrap,best);parts.push(listWrap);
  $('rec').replaceChildren(...parts);
 }
 function renderRecList(container,best){
  const q=rQuery.trim().toLowerCase();
- const names=Object.keys(best).filter(n=>{
-  if(q&&!n.toLowerCase().includes(q))return false;
-  if(rGroup!=='Wszystkie'&&group(n)!==rGroup)return false;
-  return true;
- }).sort((a,b)=>a.localeCompare(b,'pl'));
+ const names=Object.keys(best).filter(n=>(!q||n.toLowerCase().includes(q))&&(rGroup==='Wszystkie'||group(n)===rGroup)).sort((a,b)=>a.localeCompare(b,'pl'));
  if(!names.length){container.replaceChildren(el('p','Brak rekordów pasujących do filtra.'));return}
  const grouped=new Map();
- for(const n of names){
-  const g=group(n);if(!grouped.has(g))grouped.set(g,[]);grouped.get(g).push(n);
- }
+ for(const n of names){const g=group(n);if(!grouped.has(g))grouped.set(g,[]);grouped.get(g).push(n)}
  const out=[];
  for(const [g,items] of grouped){
-  const hdr=el('div','','group-hdr');
-  hdr.append(el('span',g),el('span',items.length+' ćw.'));
-  out.push(hdr);
+  const hdr=el('div','','group-hdr');hdr.append(el('span',g),el('span',items.length+' ćw.'));out.push(hdr);
   for(const n of items){
    const b=best[n],d=el('div','','rec-card'),left=el('div');
    left.append(el('h2',n),el('p',b.date+' · max powt.: '+b.maxReps+(b.maxRepsKg?' ('+b.maxRepsKg+' kg)':'')));
    d.append(left,el('span',(b.maxKg?b.maxKg+' kg × ':'')+b.maxKgReps,'val'));
-   d.onclick=()=>{rChartEx=n;records();scrollTo(0,0)};
-   out.push(d);
+   d.onclick=()=>{rChartEx=n;records();scrollTo(0,0)};out.push(d);
   }
  }
  container.replaceChildren(...out);
@@ -519,79 +582,60 @@ function summary(tab,start,sets,wNote){
  const done=Object.entries(sets).flatMap(([n,v])=>v.filter(s=>s[2]!=='warmup').map(()=>n)),top=muscles(done)[0];
  let n=0,reps=0,vol=0;const lines=[];
  for(const [name,v] of Object.entries(sets)){
-  const workSets=v.filter(s=>s[2]!=='warmup');
-  if(!v.length)continue;
+  const workSets=v.filter(s=>s[2]!=='warmup');if(!v.length)continue;
   let best=workSets[0]||v[0],max=0;
   for(const r of S.rows)if(r[4]===name&&(r[8]||'normal')!=='warmup')max=Math.max(max,+r[9]||0);
   for(const x of workSets){n++;reps+=+x[1];vol+=(+x[0]||0)*x[1];if((+x[0]||0)>(+best[0]||0)||((+x[0]||0)===(+best[0]||0)&&+x[1]>+best[1]))best=x}
   const card=el('section'),p=el('p','Najlepsza seria robocza: '+show(best));
   if(max&&workSets.length&&+best[0]>max)p.append(el('span','Nowy rekord!','pr-badge'));
   const t=el('h2',workSets.length+' × '+name+(v.length>workSets.length?' (+'+(v.length-workSets.length)+' rozgrz.)':''));
-  t.append(el('span',group(name),'group-badge'));
-  card.append(t,p);
-  lines.push(card)}
+  t.append(el('span',group(name),'group-badge'));card.append(t,p);lines.push(card)
+ }
  const hero=el('div','','sum-hero');
  hero.append(el('h1',TAB_LABEL(tab)+' ukończony'),el('p','Czas: '+dur(Date.now()-start)+' · Objętość robocza: '+Math.round(vol)+' kg · Serie: '+n+' · Powt.: '+reps));
  if(top)hero.append(el('p','Najbardziej zaangażowana partia: '+top[0]+' ('+top[1]+' serii)'));
  if(wNote)hero.append(el('p','Notatka: '+wNote));
- const acts=el('div','','row');
- const upBtn=el('button','Wgraj na Dysk','main');
- upBtn.onclick=()=>uploadToDrive(upBtn);
- const close=el('button','Zamknij podsumowanie');
- close.onclick=()=>{$('sum').hidden=true;$('work').hidden=false};
+ const acts=el('div','','row'),upBtn=el('button','Wgraj na Dysk','main');upBtn.onclick=()=>uploadToDrive(upBtn);
+ const close=el('button','Zamknij podsumowanie');close.onclick=()=>{$('sum').hidden=true;$('work').hidden=false};
  acts.append(upBtn,close);
  $('sum').replaceChildren(hero,...muscleList(done),...lines,acts);
- $('sum').hidden=false;$('work').hidden=true;scrollTo(0,0)}
+ $('sum').hidden=false;$('work').hidden=true;scrollTo(0,0)
+}
 function editor(sec,name){
  const plan=S.plan[S.tab],i=plan.indexOf(name),box=el('div','','editor-box'),row1=el('div','','row'),row2=el('div','','row'),inp=el('input');
- row1.style.margin='0 0 .5rem';row2.style.margin='0';
- inp.type='text';inp.value=name;
+ row1.style.margin='0 0 .5rem';row2.style.margin='0';inp.type='text';inp.value=name;
  const btn=(targetRow,t,fn,cls)=>{const b=el('button',t,cls);b.onclick=fn;targetRow.append(b);return b};
  row1.append(inp);
- const ts=el('select'),tl=el('label','Serie ');for(let k=1;k<=10;k++){const o=el('option',String(k));o.value=k;ts.append(o)}ts.value=target(name);ts.onchange=()=>{S.target[name]=+ts.value;save();render()};tl.append(ts);row1.append(tl);
+ const ts=el('select'),tl=el('label','Serie ');for(let k=1;k<=10;k++){const o=el('option',String(k));o.value=k;ts.append(o)}ts.value=target(name);ts.onchange=()=>{S.target[name]=+ts.value;save(false);render()};tl.append(ts);row1.append(tl);
  btn(row2,'Zmień nazwę',()=>{const n=inp.value.trim();if(!n||n===name)return;
   if(Object.values(S.plan).some(p=>p.includes(n))){$('msg').textContent='Takie ćwiczenie już jest w planie.';return}
+  makeSnapshot('zmiana nazwy '+name);
   for(const p of Object.values(S.plan)){const j=p.indexOf(name);if(j>=0)p[j]=n}
   for(const r of S.rows)if(r[4]===name)r[4]=n;
   for(const c of Object.values(S.cur))if(c&&c.sets&&c.sets[name]){c.sets[n]=c.sets[name];delete c.sets[name]}
   S.target[n]=target(name);if(S.rest[name]){S.rest[n]=S.rest[name];delete S.rest[name]}if(S.notes[name]){S.notes[n]=S.notes[name];delete S.notes[name]}save();render()});
- const move=d=>{const j=i+d;if(j<0||j>=plan.length)return;[plan[i],plan[j]]=[plan[j],plan[i]];save();render()};
+ const move=d=>{const j=i+d;if(j<0||j>=plan.length)return;[plan[i],plan[j]]=[plan[j],plan[i]];save(false);render()};
  btn(row2,'W górę',()=>move(-1));btn(row2,'W dół',()=>move(1));
- const del=btn(row2,'Usuń',()=>{if(del.dataset.ok){plan.splice(i,1);if(S.cur[S.tab]&&S.cur[S.tab].sets)delete S.cur[S.tab].sets[name];save();render()}else{del.dataset.ok=1;del.textContent='Na pewno?'}},'danger');
- box.append(row1,row2);
- sec.append(box)}
+ const del=btn(row2,'Usuń',()=>{if(del.dataset.ok){makeSnapshot('usunięcie ćwiczenia '+name);plan.splice(i,1);if(S.cur[S.tab]&&S.cur[S.tab].sets)delete S.cur[S.tab].sets[name];save();render()}else{del.dataset.ok=1;del.textContent='Na pewno?'}},'danger');
+ box.append(row1,row2);sec.append(box)
+}
 function renderHistContent(container){
  const q=hQuery.trim().toLowerCase();
  if(hSort==='maxKg'||hSort==='maxReps'){
-  const filtered=S.rows.filter(r=>{
-   if((r[8]||'normal')==='warmup')return false;
-   if(q&&!r[4].toLowerCase().includes(q))return false;
-   if(hGroup!=='Wszystkie'&&group(r[4])!==hGroup)return false;
-   return true;
-  });
-  filtered.sort((a,b)=>{
-   const ka=+a[9]||0,kb=+b[9]||0,ra=+a[10]||0,rb=+b[10]||0;
-   if(hSort==='maxKg')return kb-ka||rb-ra||when(b[1])-when(a[1]);
-   return rb-ra||kb-ka||when(b[1])-when(a[1]);
-  });
+  const filtered=S.rows.filter(r=>(r[8]||'normal')!=='warmup'&&(!q||r[4].toLowerCase().includes(q))&&(hGroup==='Wszystkie'||group(r[4])===hGroup));
+  filtered.sort((a,b)=>{const ka=+a[9]||0,kb=+b[9]||0,ra=+a[10]||0,rb=+b[10]||0;return hSort==='maxKg'?(kb-ka||rb-ra||when(b[1])-when(a[1])):(rb-ra||kb-ka||when(b[1])-when(a[1]))});
   if(!filtered.length){container.replaceChildren(el('p','Brak wyników pasujących do filtra.'));return}
   const items=filtered.slice(0,shown).map((r,idx)=>{
-   const card=el('div','','rec-card');
-   const left=el('div');
-   const h=el('h2',(idx+1)+'. '+r[4]);h.append(el('span',group(r[4]),'group-badge'));
-   left.append(h,el('p',r[0]+' · '+r[1]+(r[6]?' · '+r[6]:'')));
-   card.append(left,el('span',show([r[9],r[10]]),'val'));
-   card.onclick=()=>{rChartEx=r[4];view('R')};
-   return card;
+   const card=el('div','','rec-card'),left=el('div'),h=el('h2',(idx+1)+'. '+r[4]);
+   h.append(el('span',group(r[4]),'group-badge'));left.append(h,el('p',r[0]+' · '+r[1]+(r[6]?' · '+r[6]:'')));
+   card.append(left,el('span',show([r[9],r[10]]),'val'));card.onclick=()=>{rChartEx=r[4];view('R')};return card;
   });
   if(filtered.length>shown){const more=el('button','Pokaż więcej','soft');more.onclick=()=>{shown+=20;renderHistContent(container)};items.push(more)}
-  container.replaceChildren(...items);
-  return;
+  container.replaceChildren(...items);return;
  }
  const g=new Map();
  for(const r of S.rows){
-  if(q&&!r[4].toLowerCase().includes(q))continue;
-  if(hGroup!=='Wszystkie'&&group(r[4])!==hGroup)continue;
+  if((q&&!r[4].toLowerCase().includes(q))||(hGroup!=='Wszystkie'&&group(r[4])!==hGroup))continue;
   const k=r[1]+'|'+r[0];if(!g.has(k))g.set(k,[]);g.get(k).push(r);
  }
  const all=[...g.values()].sort((a,b)=>when(b[0][1])-when(a[0][1]));
@@ -600,18 +644,16 @@ function renderHistContent(container){
   if(rows[0][3])d.append(el('p','Notatka do treningu: '+rows[0][3]));
   for(const r of rows){
    if(!ex.has(r[4]))ex.set(r[4],{sets:[],note:r[6]||''});
-   const s=show([r[9],r[10]])+(r[8]==='warmup'?' (R)':r[8]==='dropset'?' (D)':r[8]==='failure'?' (U)':'');
-   ex.get(r[4]).sets.push(s);if(!ex.get(r[4]).note&&r[6])ex.get(r[4]).note=r[6];
+   ex.get(r[4]).sets.push(show([r[9],r[10]])+(r[8]==='warmup'?' (R)':r[8]==='dropset'?' (D)':r[8]==='failure'?' (U)':''));
+   if(!ex.get(r[4]).note&&r[6])ex.get(r[4]).note=r[6];
   }
   for(const [n,info] of ex){
-   const box=el('div','','prev-box');
-   box.style.margin='.55rem 0';
+   const box=el('div','','prev-box');box.style.margin='.55rem 0';
    const h=el('h2',n);h.append(el('span',group(n),'group-badge'));
-   box.append(h,el('p',info.sets.join('  ·  ')));
-   if(info.note)box.append(el('p','Notatka: '+info.note));
-   d.append(box);
+   box.append(h,el('p',info.sets.join('  ·  ')));if(info.note)box.append(el('p','Notatka: '+info.note));d.append(box);
   }
-  const del=el('button','Usuń trening','danger');del.style.marginTop='.4rem';del.onclick=()=>{if(del.dataset.ok){S.rows=S.rows.filter(r=>!rows.includes(r));save();history()}else{del.dataset.ok=1;del.textContent='Na pewno usunąć?'}};
+  const del=el('button','Usuń trening','danger');del.style.marginTop='.4rem';
+  del.onclick=()=>{if(del.dataset.ok){makeSnapshot('usunięcie treningu '+rows[0][1]);const rem=new Set(rows);S.rows=S.rows.filter(r=>!rem.has(r));save();history()}else{del.dataset.ok=1;del.textContent='Na pewno usunąć?'}};
   d.append(del);return d;
  });
  if(!all.length)items.push(el('p',q||hGroup!=='Wszystkie'?'Brak treningów pasujących do filtra.':'Brak treningów. Zakończ pierwszy lub zaimportuj CSV.'));
@@ -619,106 +661,158 @@ function renderHistContent(container){
  container.replaceChildren(...items);
 }
 function history(){
- const fb=el('div','','filter-bar');
- const r1=el('div','','row');r1.style.marginTop='0';
+ const fb=el('div','','filter-bar'),r1=el('div','','row');r1.style.marginTop='0';
  const inp=el('input');inp.type='text';inp.placeholder='Filtruj po nazwie ćwiczenia...';inp.value=hQuery;
  inp.oninput=()=>{hQuery=inp.value;shown=20;renderHistContent(listWrap)};
- const gSel=el('select');
- for(const g of allGroups()){const o=el('option',g);o.value=g;gSel.append(o)}
+ const gSel=el('select');for(const g of allGroups()){const o=el('option',g);o.value=g;gSel.append(o)}
  gSel.value=hGroup;gSel.onchange=()=>{hGroup=gSel.value;shown=20;renderHistContent(listWrap)};
  r1.append(inp,gSel);
  const chips=el('div','','chip-row');
- for(const [val,lbl] of [['date','Wg daty'],['maxKg','Największa waga'],['maxReps','Najwięcej powt.']]){
-  const b=el('button',lbl,'chip');b.setAttribute('aria-pressed',hSort===val);
-  b.onclick=()=>{hSort=val;shown=20;history()};
-  chips.append(b);
- }
- fb.append(r1,chips);
- const listWrap=el('div');
- renderHistContent(listWrap);
+ for(const [val,lbl] of [['date','Wg daty'],['maxKg','Największa waga'],['maxReps','Najwięcej powt.']]){const b=el('button',lbl,'chip');b.setAttribute('aria-pressed',hSort===val);b.onclick=()=>{hSort=val;shown=20;history()};chips.append(b)}
+ fb.append(r1,chips);const listWrap=el('div');renderHistContent(listWrap);
  $('hist').replaceChildren(el('h1','Historia i analiza'),fb,listWrap);
 }
-function view(v){$('sum').hidden=true;
- for(const [k,box,btn] of [['T','work','vT'],['H','hist','vH'],['R','rec','vR'],['S','set','vS']]){$(box).hidden=k!==v;$(btn).setAttribute('aria-pressed',k===v)}
- if(v==='H')history();else if(v==='R')records();else if(v==='T')render()}
+function view(v){$('sum').hidden=true;for(const [k,box,btn] of [['T','work','vT'],['H','hist','vH'],['R','rec','vR'],['S','set','vS']]){$(box).hidden=k!==v;$(btn).setAttribute('aria-pressed',k===v)}if(v==='H')history();else if(v==='R')records();else if(v==='T')render()}
 $('vT').onclick=()=>view('T');$('vH').onclick=()=>view('H');$('vR').onclick=()=>view('R');$('vS').onclick=()=>view('S');
 $('edit').onclick=()=>{editing=!editing;$('edit').setAttribute('aria-pressed',editing);render()};
-let end=S.end||0;
-let audio,tones=[];
+let end=S.end||0,audio,tones=[];
 function hush(){tones.forEach(o=>{try{o.stop();o.disconnect()}catch(e){}});tones=[]}
-function beep(sec){hush();try{audio=audio||new AudioContext();if(audio.state==='suspended')audio.resume();
- const t=audio.currentTime+sec;
- for(const [f,vol] of [[587,.5],[1174,.12]]){const o=audio.createOscillator(),g=audio.createGain();o.frequency.value=f;
-  g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(vol,t+.04);g.gain.exponentialRampToValueAtTime(.001,t+1.4);
-  o.connect(g);g.connect(audio.destination);o.start(t);o.stop(t+1.5);tones.push(o)}}catch(e){}}
-async function notify(title,body,silent){try{if(window.Notification&&Notification.permission==='granted'){const r=await navigator.serviceWorker.ready;
- await r.showNotification(title,{body,tag:'przerwa',silent,renotify:!silent})}}catch(e){}}
+function beep(sec){hush();try{audio=audio||new AudioContext();if(audio.state==='suspended')audio.resume();const t=audio.currentTime+sec;for(const [f,vol] of [[587,.5],[1174,.12]]){const o=audio.createOscillator(),g=audio.createGain();o.frequency.value=f;g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(vol,t+.04);g.gain.exponentialRampToValueAtTime(.001,t+1.4);o.connect(g);g.connect(audio.destination);o.start(t);o.stop(t+1.5);tones.push(o)}}catch(e){}}
+async function notify(title,body,silent){try{if(window.Notification&&Notification.permission==='granted'){const r=await navigator.serviceWorker.ready;await r.showNotification(title,{body,tag:'przerwa',silent,renotify:!silent})}}catch(e){}}
 function running(){const d=new Date(end);notify('Przerwa trwa','Koniec o '+d.toLocaleTimeString('pl-PL'),true)}
 async function unnotify(){try{const r=await navigator.serviceWorker.ready;(await r.getNotifications({tag:'przerwa'})).forEach(n=>n.close())}catch(e){}}
-function skip(){end=S.end=0;hush();save();unnotify();updateTimerUI()}
-function shift(sec){if(!end)return;end=S.end=end+sec*1000;const left=(end-Date.now())/1000;if(left<=0){skip();return}save();beep(left);running();updateTimerUI()}
-const rest=sec=>{end=S.end=Date.now()+sec*1000;save();beep(sec);running();updateTimerUI()};
+function skip(){end=S.end=0;hush();save(false);unnotify();updateTimerUI()}
+function shift(sec){if(!end)return;end=S.end=end+sec*1000;const left=(end-Date.now())/1000;if(left<=0){skip();return}save(false);beep(left);running();updateTimerUI()}
+const rest=sec=>{end=S.end=Date.now()+sec*1000;save(false);beep(sec);running();updateTimerUI()};
 async function alarm(){try{navigator.vibrate?.([250,120,250])}catch(e){}notify('Koniec przerwy','Czas na następną serię',false)}
-function checkRest(){if(end&&Date.now()>=end){const late=Date.now()-end;end=S.end=0;save();if(late<15000)alarm();updateTimerUI()}}
+function checkRest(){if(end&&Date.now()>=end){const late=Date.now()-end;end=S.end=0;save(false);if(late<15000)alarm();updateTimerUI()}}
 function updateTimerUI(){const s=Math.max(0,Math.ceil((end-Date.now())/1000));$('restbar').hidden=!end;$('timer').textContent=Math.floor(s/60)+':'+String(s%60).padStart(2,'0')}
-setInterval(checkRest,500);
-setInterval(updateTimerUI,250);
+setInterval(checkRest,500);setInterval(updateTimerUI,250);
 $('stop').onclick=skip;$('minus').onclick=()=>shift(-15);$('plus').onclick=()=>shift(15);$('try').onclick=()=>beep(0);
-$('add').onclick=()=>{const n=$('newEx').value.trim();if(n&&!S.plan[S.tab].includes(n)){S.plan[S.tab].push(n);$('newEx').value='';save();render()}};
+$('add').onclick=()=>{const n=$('newEx').value.trim();if(n&&!S.plan[S.tab].includes(n)){makeSnapshot('dodanie ćwiczenia '+n);S.plan[S.tab].push(n);$('newEx').value='';save();render()}};
 $('finish').onclick=()=>{
  const btn=$('finish');
- if(!btn.dataset.ok){
-  const cur=S.cur[S.tab];
-  const hasSets=cur&&Object.values(cur.sets).some(v=>v.length>0);
-  if(!hasSets){$('msg').textContent='Najpierw dodaj przynajmniej jedną serię.';return}
-  btn.dataset.ok=1;btn.textContent='Na pewno zakończyć?';
-  setTimeout(()=>{if(btn.dataset.ok){delete btn.dataset.ok;btn.textContent='Zakończ trening'}},4000);
-  return;
- }
+ if(!btn.dataset.ok){const cur=S.cur[S.tab];if(!cur||!Object.values(cur.sets).some(v=>v.length>0)){$('msg').textContent='Najpierw dodaj przynajmniej jedną serię.';return}
+  btn.dataset.ok=1;btn.textContent='Na pewno zakończyć?';setTimeout(()=>{if(btn.dataset.ok){delete btn.dataset.ok;btn.textContent='Zakończ trening'}},4000);return}
  delete btn.dataset.ok;btn.textContent='Zakończ trening';
  const cur=S.cur[S.tab],t=fmt(new Date(cur.start||Date.now())),wNote=(cur.note||'').trim();let n=0;
- for(const [name,sets] of Object.entries(cur.sets)){
-  const exNote=(S.notes[name]||'').trim();
-  sets.forEach((s,i)=>{S.rows.push([TAB_LABEL(S.tab),t,fmt(new Date()),wNote,name,'',exNote,i,s[2]||'normal',s[0],s[1],'','','']);n++});
- }
+ for(const [name,sets] of Object.entries(cur.sets)){const exNote=(S.notes[name]||'').trim();sets.forEach((s,i)=>{S.rows.push([TAB_LABEL(S.tab),t,fmt(new Date()),wNote,name,'',exNote,i,s[2]||'normal',s[0],s[1],'','','']);n++})}
  if(!n){$('msg').textContent='Najpierw dodaj przynajmniej jedną serię.';return}
  const added=S.rows.splice(S.rows.length-n,n);summary(S.tab,cur.start||Date.now(),cur.sets,wNote);S.rows.push(...added);
- delete S.cur[S.tab];$('msg').textContent='';skip();render()};
-function parse(t){const out=[];let row=[],f='',q=false;for(let i=0;i<t.length;i++){const c=t[i];
- if(q){if(c==='"'){if(t[i+1]==='"'){f+='"';i++}else q=false}else f+=c}
- else if(c==='"')q=true;else if(c===','){row.push(f);f=''}else if(c==='\n'){row.push(f);out.push(row);row=[];f=''}else if(c!=='\r')f+=c}
- if(f||row.length){row.push(f);out.push(row)}return out}
-$('file').onchange=async e=>{const file=e.target.files[0];if(!file)return;
- const data=parse((await file.text()).replace(/^\uFEFF/,'')),head=data.shift()||[];
- if(!head.includes('title')||!head.includes('exercise_title')){$('msg').textContent='To nie jest CSV z Hevy. Wybierz plik workout_data.csv.';return}
+ delete S.cur[S.tab];$('msg').textContent='';skip();save();render()
+};
+function parse(t){const out=[];let row=[],f='',q=false;for(let i=0;i<t.length;i++){const c=t[i];if(q){if(c==='"'){if(t[i+1]==='"'){f+='"';i++}else q=false}else f+=c}else if(c==='"')q=true;else if(c===','){row.push(f);f=''}else if(c==='
+'){row.push(f);out.push(row);row=[];f=''}else if(c!=='
+')f+=c}if(f||row.length){row.push(f);out.push(row)}return out}
+function importCsvText(text,sourceLabel){
+ const data=parse(text.replace(/^﻿/,'')),head=data.shift()||[];
+ if(!head.includes('title')||!head.includes('exercise_title')){$('msg').textContent='To nie jest CSV z Hevy. Wybierz plik workout_data.csv.';return 0}
+ makeSnapshot('import CSV ('+sourceLabel+')');
  const key=r=>[r[1],r[4],r[7]].join('|'),have=new Set(S.rows.map(key));let n=0;
  for(const d of data){const r=COLS.map(c=>d[head.indexOf(c)]??'');if(!have.has(key(r))){S.rows.push(r);n++}}
- $('msg').textContent='Zaimportowano '+n+' serii.';save();render();if(!$('hist').hidden)history();if(!$('rec').hidden)records()};
-const toCsv=()=>{const q=v=>'"'+String(v).replace(/"/g,'""')+'"';
- return [COLS,...[...S.rows].sort((a,b)=>when(b[1])-when(a[1]))].map(r=>r.map(q).join(',')).join('\n')};
-for(const [id,k] of [['url','url'],['key','key']]){$(id).value=S[k]||'';$(id).onchange=()=>{S[k]=$(id).value.trim();save()}}
+ $('msg').textContent='Zaimportowano '+n+' serii.';save();render();if(!$('hist').hidden)history();if(!$('rec').hidden)records();return n;
+}
+$('file').onchange=async e=>{const file=e.target.files[0];if(!file)return;importCsvText(await file.text(),file.name);e.target.value=''};
+const toCsv=()=>{const q=v=>'"'+String(v).replace(/"/g,'""')+'"';return [COLS,...[...S.rows].sort((a,b)=>when(b[1])-when(a[1]))].map(r=>r.map(q).join(',')).join('
+')};
+const downloadCsv=()=>{const csv=toCsv();const link=el('a');link.href=URL.createObjectURL(new Blob([csv],{type:'text/csv'}));link.download='workout_data.csv';document.body.append(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(link.href),1000)};
+$('exp').onclick=downloadCsv;
+for(const [id,k] of [['url','url'],['key','key']]){$(id).value=S[k]||'';$(id).onchange=()=>{S[k]=$(id).value.trim();save(false)}}
 $('toggleKey').onclick=()=>{const k=$('key');const show=k.type==='password';k.type=show?'text':'password';$('toggleKey').textContent=show?'Ukryj':'Pokaż'};
-async function uploadToDrive(btn=$('up')){
+
+let pendingRemoteCsv='';
+async function fetchRemoteMeta(){
+ if(!S.url||!S.key)return null;
+ const sep=S.url.includes('?')?'&':'?';
+ const r=await fetch(`${S.url}${sep}action=meta&klucz=${encodeURIComponent(S.key)}`,{cache:'no-store'});
+ if(!r.ok)return null;
+ const txt=await r.text();
+ try{return JSON.parse(txt)}catch(e){return null}
+}
+async function fetchRemoteCsv(){
+ if(!S.url||!S.key)return null;
+ const sep=S.url.includes('?')?'&':'?';
+ const r=await fetch(`${S.url}${sep}action=csv&klucz=${encodeURIComponent(S.key)}`,{cache:'no-store'});
+ if(!r.ok)return null;
+ return await r.text();
+}
+function showConflict(meta,csvText){
+ pendingRemoteCsv=csvText||'';
+ $('conflictDesc').textContent=`Na Dysku jest nowszy plik (${meta.rowCount||'?'} wierszy${meta.updatedAt?', '+meta.updatedAt:''}), a lokalnie masz ${S.rows.length} wierszy. Najpierw zaimportuj lub pobierz kopię lokalną.`;
+ $('conflictBox').hidden=false;
+}
+$('dlLocalConflict').onclick=downloadCsv;
+$('pullDrive').onclick=async()=>{
+ let csv=pendingRemoteCsv;
+ if(!csv){try{csv=await fetchRemoteCsv()}catch(e){}}
+ if(!csv||!csv.includes('exercise_title')){$('msg').textContent='Nie udało się pobrać CSV z Dysku (sprawdź obsługę GET w Apps Script).';return}
+ const data=parse(csv.replace(/^﻿/,'')),head=data.shift()||[];
+ makeSnapshot('import z Dysku');
+ S.rows=data.map(d=>COLS.map(c=>d[head.indexOf(c)]??''));
+ S.lastRemoteRows=S.rows.length;S.lastRemoteHash=rowsHash(S.rows);S.lastBackup=fmt(new Date());S.dirty=false;
+ $('conflictBox').hidden=true;pendingRemoteCsv='';
+ save(false);updateBackupInfo();render();if(!$('hist').hidden)history();if(!$('rec').hidden)records();
+ $('msg').textContent='Zaimportowano '+S.rows.length+' wierszy z Dysku.';
+};
+$('forceUpload').onclick()=>{$('conflictBox').hidden=true;uploadToDrive($('up'),true)};
+$('checkSync').onclick=async()=>{
+ if(!S.url||!S.key){$('msg').textContent='Uzupełnij adres i hasło w „Ustawieniach Dysku”.';return}
+ $('msg').textContent='Sprawdzam Dysk…';
+ try{
+  const meta=await fetchRemoteMeta();
+  if(!meta){$('msg').textContent='Brak odpowiedzi meta z Apps Script (możesz wgrać ręcznie).';return}
+  const localHash=rowsHash(S.rows);
+  if(meta.rowCount>S.rows.length||(meta.hash&&meta.hash!==localHash&&meta.hash!==S.lastRemoteHash)){
+   showConflict(meta,'');$('msg').textContent='Wykryto różnicę względem Dysku.';
+  }else{
+   $('conflictBox').hidden=true;$('msg').textContent=`Dysk jest zgodny (${meta.rowCount} wierszy).`;
+  }
+ }catch(e){$('msg').textContent='Nie udało się sprawdzić Dysku.'}
+};
+async function uploadToDrive(btn=$('up'),force=false){
  const say=t=>{$('msg').textContent=t;btn.textContent=t==='OK'?'Wgrano':'Wgraj na Dysk'};
  if(!S.url||!S.key){$('msg').textContent='Uzupełnij adres i hasło w „Ustawieniach Dysku”.';return}
  if(!S.rows.length){$('msg').textContent='Brak treningów do wgrania.';return}
  btn.disabled=true;btn.textContent='Wgrywam…';
- try{const r=await fetch(S.url,{method:'POST',body:JSON.stringify({klucz:S.key,csv:toCsv()})});
+ try{
+  if(!force){
+   try{
+    const meta=await fetchRemoteMeta();
+    const localHash=rowsHash(S.rows);
+    if(meta&&((meta.rowCount>S.rows.length&&S.dirty)||(meta.hash&&meta.hash!==localHash&&meta.hash!==S.lastRemoteHash&&S.dirty))){
+     showConflict(meta,'');btn.disabled=false;btn.textContent='Wgraj na Dysk';
+     $('msg').textContent='Na Dysku jest nowszy plik — najpierw zaimportuj.';return;
+    }
+   }catch(e){}
+  }
+  const r=await fetch(S.url,{method:'POST',body:JSON.stringify({klucz:S.key,csv:toCsv(),rowCount:S.rows.length,hash:rowsHash(S.rows)})});
   if(!r.ok)throw new Error('HTTP '+r.status);
   const t=(await r.text()).trim();
-  if(t==='OK'){S.lastBackup=fmt(new Date());save();updateBackupInfo();say('OK');$('msg').textContent='Plik na Dysku zaktualizowany.'}
-  else say(t.slice(0,200))}
- catch(e){say('Nie udało się wgrać ('+(e.message||'błąd sieci')+'). Sprawdź internet i adres.')}
+  if(t==='OK'){S.lastBackup=fmt(new Date());S.lastRemoteRows=S.rows.length;S.lastRemoteHash=rowsHash(S.rows);S.dirty=false;$('conflictBox').hidden=true;save(false);updateBackupInfo();say('OK');$('msg').textContent='Plik na Dysku zaktualizowany.'}
+  else say(t.slice(0,200))
+ }catch(e){say('Nie udało się wgrać ('+(e.message||'błąd sieci')+'). Sprawdź internet i adres.')}
  btn.disabled=false;
 }
-$('up').onclick=()=>uploadToDrive($('up'));
-$('exp').onclick=()=>{const csv=toCsv();
- const link=el('a');link.href=URL.createObjectURL(new Blob([csv],{type:'text/csv'}));link.download='workout_data.csv';document.body.append(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(link.href),1000)};
-if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
+$('up').onclick=()=>uploadToDrive($('up'),false);
+
+if('serviceWorker' in navigator){
+ navigator.serviceWorker.register('sw.js').then(reg=>{
+  if(reg.waiting)$('updateBanner').hidden=false;
+  reg.addEventListener('updatefound',()=>{
+   const nw=reg.installing;if(!nw)return;
+   nw.addEventListener('statechange',()=>{if(nw.state==='installed'&&navigator.serviceWorker.controller)$('updateBanner').hidden=false});
+  });
+ }).catch(()=>{});
+ let refreshing=false;
+ navigator.serviceWorker.addEventListener('controllerchange',()=>{if(refreshing)return;refreshing=true;location.reload()});
+ $('reloadApp').onclick=async()=>{
+  const reg=await navigator.serviceWorker.getRegistration();
+  if(reg&&reg.waiting)reg.waiting.postMessage({type:'SKIP_WAITING'});
+  else location.reload();
+ };
+}
 $('notif').onclick=async()=>{let p='';try{p=await Notification.requestPermission()}catch(e){}
  $('msg').textContent=p==='granted'?'Powiadomienia włączone.':'Powiadomienia zablokowane. Zezwól na nie w ustawieniach strony w przeglądarce.';if(p==='granted')$('notif').hidden=true};
 if(window.Notification&&Notification.permission==='granted')$('notif').hidden=true;
-updateBackupInfo();
-render();
-updateTimerUI();
+updateBackupInfo();updateStorageInfo();render();updateTimerUI();
 </script></body></html>
