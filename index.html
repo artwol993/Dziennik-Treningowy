@@ -99,8 +99,8 @@ button.danger{color:#b42318;border-color:rgba(180,35,24,.3)}
 .row{display:flex;gap:.55rem;align-items:center;flex-wrap:wrap;margin:.7rem 0}
 .nav{background:var(--card);padding:.35rem;border-radius:12px;border:1px solid var(--line);box-shadow:var(--shadow);gap:.3rem;margin-bottom:1.1rem}
 .nav button{flex:1;border-color:transparent;padding:.55rem .4rem;font-size:.92rem;text-align:center}
-.tabs{gap:.45rem;margin-bottom:1rem}
-.tabs button{flex:1 1 auto;font-weight:600;padding:.58rem .65rem;font-size:.92rem;white-space:nowrap}
+.tabs{gap:.4rem;margin-bottom:1rem;flex-wrap:nowrap;overflow-x:auto;-webkit-overflow-scrolling:touch}
+.tabs button{flex:1 0 auto;font-weight:600;padding:.52rem .6rem;font-size:.88rem;white-space:nowrap}
 section{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:1.05rem 1.05rem .9rem;margin:1rem 0;box-shadow:var(--shadow)}
 #set{margin-top:.5rem}
 .prev-box{background:var(--prev-bg);border-left:4px solid var(--prev-border);border-radius:8px;padding:.55rem .8rem;margin:.65rem 0 .85rem;font-size:.92rem;color:var(--ink)}
@@ -196,7 +196,7 @@ summary{cursor:pointer;font-weight:600;padding:.15rem 0}
 </div>
 <p id="msg" role="status"></p>
 <section id="set" hidden><h2>Twoje dane</h2>
-<div class="row" style="margin-top:.8rem"><button id="notif" class="soft">Włącz powiadomienia</button><button id="try">Posłuchaj dźwięku</button></div>
+<div class="row" style="margin-top:.8rem"><button id="notif" class="soft">Włącz powiadomienia</button></div>
 <p id="backupInfo">Zapisują się tylko w tej przeglądarce. Po treningu pobierz kopię.</p>
 <p id="storageInfo" class="meta-txt"></p>
 <div class="divider"></div>
@@ -750,7 +750,7 @@ async function alarm(){try{navigator.vibrate?.([250,120,250])}catch(e){}notify('
 function checkRest(){if(end&&Date.now()>=end){const late=Date.now()-end;end=S.end=0;save(false);if(late<15000)alarm();updateTimerUI()}}
 function updateTimerUI(){const s=Math.max(0,Math.ceil((end-Date.now())/1000));$('restbar').hidden=!end;$('timer').textContent=Math.floor(s/60)+':'+String(s%60).padStart(2,'0')}
 setInterval(checkRest,500);setInterval(updateTimerUI,250);
-$('stop').onclick=skip;$('minus').onclick=()=>shift(-15);$('plus').onclick=()=>shift(15);$('try').onclick=()=>beep(0);
+$('stop').onclick=skip;$('minus').onclick=()=>shift(-15);$('plus').onclick=()=>shift(15);
 $('add').onclick=()=>{const n=$('newEx').value.trim();if(n&&!S.plan[S.tab].includes(n)){makeSnapshot('dodanie ćwiczenia '+n);S.plan[S.tab].push(n);$('newEx').value='';save();render()}};
 $('finish').onclick=()=>{
  const btn=$('finish');
