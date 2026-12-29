@@ -162,7 +162,7 @@ summary{cursor:pointer;font-weight:600;padding:.15rem 0}
 .divider{height:1px;background:var(--line);margin:.8rem 0}
 .pause-row{background:var(--bg);border-radius:9px;padding:.4rem .65rem;margin:.75rem 0 .2rem;justify-content:space-between}
 .pause-row select{padding:.4rem .55rem;background:var(--card)}
-.pause-row button{padding:.4rem .7rem;font-size:.9rem}.ex-done{width:100%;text-align:left;font-weight:600}.edit-set input{width:5rem}textarea[hidden]{display:none}#restbar button{white-space:nowrap}
+.pause-row button{padding:.4rem .7rem;font-size:.9rem}.ex-done{width:100%;text-align:left;font-weight:600}.edit-set input{width:5rem}.field{display:flex;flex-direction:column;gap:.2rem;font-size:.8rem;font-weight:600}.field input{width:6.5rem}.field+select{align-self:flex-end}.pause-row{flex-wrap:nowrap;gap:.3rem;padding-left:.5rem;padding-right:.5rem}.pause-row select{padding-left:.4rem;padding-right:.2rem}textarea[hidden]{display:none}#restbar button{white-space:nowrap}
 .editor-box{background:var(--bg);border:1px dashed var(--line);border-radius:10px;padding:.65rem;margin-top:.8rem}
 .sum-hero{background:var(--acc-soft);border:1px solid var(--acc);border-radius:14px;padding:1rem;margin-bottom:1rem}
 .sum-hero p{color:var(--acc-ink);font-weight:500;font-size:.96rem}
@@ -390,7 +390,8 @@ function render(){
    if(!/^\d+$/.test(r)||(k&&isNaN(k))){$('msg').textContent='Wpisz liczbę powtórzeń i ewentualnie ciężar w kg.';return}
    cur.start=cur.start||Date.now();(cur.sets[name]=done).push([k,r,t]);$('msg').textContent='';save();render();
    if(t!=='warmup')rest(S.rest[name]||120)};
-  row.append(kg,reps,tp,ok);
+  const field=(text,input)=>{const l=el('label',text,'field');l.append(input);return l};
+  row.append(field('Ciężar (kg)',kg),field('Powtórzenia',reps),tp,ok);
   const pause=el('div','','row pause-row'),label=el('label','Przerwa '),sel=el('select'),go=el('button','Start przerwy','soft');
   for(const v of [30,60,90,120,150,180,240,300]){const o=el('option',Math.floor(v/60)+':'+String(v%60).padStart(2,'0'));o.value=v;sel.append(o)}
   sel.value=S.rest[name]||120;go.textContent='Start';sel.onchange=()=>{S.rest[name]=+sel.value;save(false)};
@@ -741,7 +742,7 @@ function editSets(box,rows){
   kg.value=r[9];reps.value=r[10];kg.setAttribute('aria-label','kg');reps.setAttribute('aria-label','powtórzenia');
   const f={r,kg,reps,gone:false};
   x.onclick=()=>{f.gone=!f.gone;kg.disabled=reps.disabled=f.gone;x.textContent=f.gone?'Przywróć':'Usuń'};
-  line.append(name,kg,el('span','kg ×'),reps,x);f.line=line;return f});
+  line.append(name,kg,el('span','kg ×'),reps,el('span','powt.'),x);f.line=line;return f});
  const msg=el('p'),ok=el('button','Zapisz poprawki','main'),no=el('button','Anuluj'),acts=el('div','','row');
  no.onclick=()=>renderHistory();
  ok.onclick=()=>{
